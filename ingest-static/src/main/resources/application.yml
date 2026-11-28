@@ -12,7 +12,7 @@ spring:
   ai:
     openai:
       api-key: ${LLM_API_KEY:}
-      base-url: ${LLM_BASE_URL:https://api.openai.com}
+      base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
       embedding:
         options:
           model: ${EMBEDDING_MODEL:text-embedding-3-small}
@@ -47,10 +47,16 @@ management:
 
 app:
   resources:
+    # Layout: <tenant>/<category>/<file>.pdf (see docs/ingestion.md)
     path: ${APP_RESOURCES_PATH:./resources}
   chunk:
+    # Sizes are in tokens (cl100k_base).
     size: ${APP_CHUNK_SIZE:800}
     overlap: ${APP_CHUNK_OVERLAP:100}
+    min-tokens: ${APP_CHUNK_MIN_TOKENS:50}
   # Manifest of what was ingested (doc_id, checksum, version, embedding model, chunk count)
   manifest:
-    enabled: true
+    enabled: ${APP_MANIFEST_ENABLED:true}
+  ingest:
+    on-startup: ${APP_INGEST_ON_STARTUP:false}
+    max-file-mb: ${APP_INGEST_MAX_FILE_MB:100}
