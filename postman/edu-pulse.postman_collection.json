@@ -1,0 +1,169 @@
+{
+  "info": {
+    "name": "EduPulse - Static ingestion (S1-T1)",
+    "description": "Requests for the ingest-static service through the API gateway.\n\nStart the stack first: `docker compose up -d pgvector eureka-server api-gateway ingest-static`. Right after startup the gateway answers 404 for about 30 s, until ingest-static has registered in Eureka.\n\nSelect the **EduPulse local** environment. See docs/ingestion.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/actuator/health",
+        "description": "Is ingest-static up and reachable through the gateway? A 404 means it has not registered in Eureka yet."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('service is UP', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().status).to.eql('UP');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ingest all",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/ingest",
+        "description": "Scans the whole resource folder (resources/<tenant>/<category>/<file>.pdf). Each file is INGESTED, UNCHANGED, CHANGED or FAILED with a reason. A second call while a run is going returns 409."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('report returned', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const r = pm.response.json();",
+              "    pm.expect(r).to.include.keys('ingested', 'unchanged', 'changed', 'failed', 'files');",
+              "});",
+              "pm.test('no file failed', () => {",
+              "    const failed = pm.response.json().files.filter(f => f.status === 'FAILED');",
+              "    pm.expect(failed, JSON.stringify(failed)).to.be.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ingest one file",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/ingest/file?path={{filePath}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["ingest", "file"],
+          "query": [
+            {
+              "key": "path",
+              "value": "{{filePath}}",
+              "description": "Path relative to the resources folder, forward slashes"
+            }
+          ]
+        },
+        "description": "Ingests one file. 200 for INGESTED / UNCHANGED / CHANGED, 422 if the file is rejected, 400 for a path outside the resource folder."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('file accepted', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().status).to.be.oneOf(['INGESTED', 'UNCHANGED', 'CHANGED']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Manifest",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/ingest/manifest",
+        "description": "What is stored: doc_id, tenant, category, checksum, version, embedding model, chunk count."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('manifest is a list', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json()).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Error cases",
+      "description": "Expected rejections.",
+      "item": [
+        {
+          "name": "Path outside the resource folder (400)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/ingest/file?path=../pom.xml",
+              "host": ["{{baseUrl}}"],
+              "path": ["ingest", "file"],
+              "query": [{ "key": "path", "value": "../pom.xml" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected with 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "File not in <tenant>/<category>/ (422)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/ingest/file?path=README.md",
+              "host": ["{{baseUrl}}"],
+              "path": ["ingest", "file"],
+              "query": [{ "key": "path", "value": "README.md" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected with 422 and a reason', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().status).to.eql('FAILED');",
+                  "    pm.expect(pm.response.json().message).to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

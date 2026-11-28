@@ -34,7 +34,7 @@ x-rag-env: &rag-env
   SPRING_AI_VECTORSTORE_PGVECTOR_DIMENSIONS: "${EMBEDDING_DIMENSIONS:-1536}"
   # Default provider: any OpenAI-compatible API. Swap for another Spring AI starter if needed.
   SPRING_AI_OPENAI_API_KEY: "${LLM_API_KEY:?Set LLM_API_KEY in .env}"
-  SPRING_AI_OPENAI_BASE_URL: "${LLM_BASE_URL:-https://api.openai.com}"
+  SPRING_AI_OPENAI_BASE_URL: "${LLM_BASE_URL:-https://api.openai.com/v1}"
   SPRING_AI_OPENAI_CHAT_OPTIONS_MODEL: "${CHAT_MODEL:-gpt-4o-mini}"
   SPRING_AI_OPENAI_EMBEDDING_OPTIONS_MODEL: "${EMBEDDING_MODEL:-text-embedding-3-small}"
 
@@ -68,7 +68,7 @@ services:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./init-db:/docker-entrypoint-initdb.d:ro
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     ports:
       # Bound to localhost only, for DBeaver/psql during development.
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
