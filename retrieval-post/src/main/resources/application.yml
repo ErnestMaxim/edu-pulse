@@ -12,7 +12,7 @@ spring:
   ai:
     openai:
       api-key: ${LLM_API_KEY:}
-      base-url: ${LLM_BASE_URL:https://api.openai.com}
+      base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
       embedding:
         options:
           model: ${EMBEDDING_MODEL:text-embedding-3-small}
