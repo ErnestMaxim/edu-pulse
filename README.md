@@ -137,7 +137,7 @@ Later stories add `is_latest`, `valid_from` (S2-T2), and `source_url`, `fetch_da
 ## Running locally
 
 ```powershell
-Copy-Item file-exemples/_.env.example .env   # then set LLM_API_KEY and POSTGRES_PASSWORD
+Copy-Item file-exemples/_.env.example .env   # then set LLM_API_KEY, POSTGRES_PASSWORD and VENDOR_WEBHOOK_SECRET
 docker compose up --build -d
 Invoke-RestMethod -Method Post http://localhost:8080/ingest-static/ingest
 ```
