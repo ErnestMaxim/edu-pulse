@@ -57,6 +57,8 @@ app:
       allowed-fields: doc_id,source,version,is_latest,page
       allowed-operators: eq,ne,in,gt,gte,lt,lte
   query:
+    # Longer questions are rejected with 400, before any pattern runs on them.
+    max-length: ${APP_QUERY_MAX_LENGTH:2000}
     normalization:
       strip-polite-prefixes: true
       trim-question-mark: true
