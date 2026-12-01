@@ -143,4 +143,5 @@ Invoke-RestMethod -Method Post http://localhost:8080/ingest-static/ingest
 ```
 
 Configuration for each service is in its `src/main/resources/application.yml`. The ingestion settings
-(chunk size, overlap, embedding model) are documented in [docs/ingestion.md](docs/ingestion.md).
+(chunk size, overlap, embedding model) are documented in [docs/ingestion.md](docs/ingestion.md). Query
+normalization (S3-T2) is described in [docs/query-normalization.md](docs/query-normalization.md).
