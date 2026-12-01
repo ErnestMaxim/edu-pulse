@@ -27,6 +27,9 @@ class IngestionServiceTest {
 
     @TempDir
     Path root;
+    /** Resource folder for a second, independent service (kept outside {@link #root}). */
+    @TempDir
+    Path freshRoot;
     InMemoryChunkStore store;
     IngestionService service;
 
@@ -100,7 +103,7 @@ class IngestionServiceTest {
         assertThat(second.ingested()).isZero();
         assertThat(second.unchanged()).isEqualTo(2);
         assertThat(store.chunks).hasSize(count);
-        assertThat(store.saveCalls).isEqualTo(2);
+        assertThat(store.replaceCalls).isEqualTo(2);
     }
 
     @Test
@@ -135,7 +138,8 @@ class IngestionServiceTest {
         assertThat(report.files().stream().filter(f -> f.path().endsWith("corrupt.pdf")).findFirst().orElseThrow()
                 .message()).startsWith("Corrupt or unreadable PDF");
         assertThat(store.chunks).isEmpty();
-        assertThat(store.saveCalls).isZero();
+        assertThat(store.embedCalls).isZero();
+        assertThat(store.replaceCalls).isZero();
     }
 
     @Test
@@ -163,17 +167,112 @@ class IngestionServiceTest {
         assertThat(report.failed()).isEqualTo(1);
     }
 
+    private static final String DOC = "upt/internal_policy/a.pdf";
+
+    /** Chunk count a fresh ingest of {@code pdf} produces, in a separate store. */
+    private int freshChunkCount(byte[] pdf) throws Exception {
+        Path file = freshRoot.resolve(DOC);
+        Files.createDirectories(file.getParent());
+        Files.write(file, pdf);
+        var fresh = new IngestionService(freshRoot, new PdfLoader(10), new ColumnAwarePdfReader(), new BlockParser(),
+                new StructureAwareChunker(200, 30, 20), new InMemoryChunkStore(), "test-embedding-model",
+                Clock.systemUTC());
+        return fresh.ingestAll().files().getFirst().chunks();
+    }
+
+    private String allText() {
+        return store.chunksOf(DOC).stream().map(Document::getText).reduce("", String::concat);
+    }
+
     @Test
-    void changedFileIsReportedAndNotDuplicated() throws Exception {
-        Path file = write("upt/internal_policy/a.pdf", TestPdfs.table());
+    void changedFileReplacesOldChunksWithTheExpectedCount() throws Exception {
+        Path file = write(DOC, TestPdfs.table());
         service.ingestAll();
-        int count = store.chunks.size();
-        Files.write(file, TestPdfs.regulation(1));
+        int oldCount = store.chunks.size();
+        String oldChecksum = store.find(DOC).orElseThrow().checksum();
+        assertThat(allText()).contains("Retention periods");
+        Files.write(file, TestPdfs.regulation(2));
 
         IngestResult.Report report = service.ingestAll();
 
-        assertThat(report.changed()).isEqualTo(1);
-        assertThat(store.chunks).hasSize(count);
+        int expected = freshChunkCount(TestPdfs.regulation(2));
+        assertThat(report.updated()).isEqualTo(1);
+        IngestResult result = report.files().getFirst();
+        assertThat(result.status()).isEqualTo(Status.UPDATED);
+        assertThat(result.previousChunks()).isEqualTo(oldCount);
+        assertThat(result.chunks()).isEqualTo(expected).isNotEqualTo(oldCount);
+        assertThat(result.message()).isEqualTo("Replaced version 1 with version 2");
+        // Old text gone, new text present, exactly the new version's chunks.
+        assertThat(store.chunks).hasSize(expected);
+        assertThat(allText()).doesNotContain("Retention periods").contains("Article 1", "Article 6");
+        assertThat(store.chunks.values()).allSatisfy(d -> {
+            assertThat(d.getMetadata().get(MetadataKeys.VERSION)).isEqualTo(2);
+            assertThat(d.getMetadata().get(MetadataKeys.CHECKSUM)).isNotEqualTo(oldChecksum);
+        });
+        assertThat(store.manifest.get(DOC).version()).isEqualTo(2);
+        assertThat(store.manifest.get(DOC).chunkCount()).isEqualTo(expected);
+    }
+
+    @Test
+    void unchangedFileWritesNothing() throws Exception {
+        write(DOC, TestPdfs.table());
+        service.ingestAll();
+        var before = List.copyOf(store.chunks.values());
+
+        IngestResult.Report report = service.ingestAll();
+
+        assertThat(report.unchanged()).isEqualTo(1);
+        assertThat(report.files().getFirst().message()).isEqualTo("Same checksum as stored version 1");
+        assertThat(store.embedCalls).isEqualTo(1);
+        assertThat(store.replaceCalls).isEqualTo(1);
+        assertThat(store.chunks.values()).containsExactlyElementsOf(before);
+    }
+
+    @Test
+    void failureWhileEmbeddingAnUpdateKeepsThePreviousVersion() throws Exception {
+        assertFailedUpdateKeepsPreviousVersion(() -> store.failOnEmbed = new IllegalStateException("provider down"),
+                "provider down");
+    }
+
+    @Test
+    void failureWhileReplacingKeepsThePreviousVersion() throws Exception {
+        assertFailedUpdateKeepsPreviousVersion(() -> store.failOnReplace = new IllegalStateException("insert failed"),
+                "insert failed");
+    }
+
+    private void assertFailedUpdateKeepsPreviousVersion(Runnable breakStore, String reason) throws Exception {
+        Path file = write(DOC, TestPdfs.table());
+        service.ingestAll();
+        var before = List.copyOf(store.chunks.values());
+        var manifestBefore = store.manifest.get(DOC);
+        Files.write(file, TestPdfs.regulation(2));
+        breakStore.run();
+
+        IngestResult result = service.ingestAll().files().getFirst();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.message()).contains(reason).endsWith("previous version 1 kept (" + before.size() + " chunks)");
+        assertThat(result.chunks()).isEqualTo(before.size());
+        assertThat(store.chunks.values()).containsExactlyElementsOf(before);
+        assertThat(store.manifest.get(DOC)).isEqualTo(manifestBefore);
+
+        // Once the store works again, the next run applies the update.
+        store.failOnEmbed = null;
+        store.failOnReplace = null;
+        assertThat(service.ingestAll().updated()).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentChangeOfTheStoredVersionIsRejected() throws Exception {
+        Path file = write(DOC, TestPdfs.table());
+        service.ingestAll();
+        Files.write(file, TestPdfs.regulation(1));
+        store.failOnReplace = new ingeststatic.store.ChunkStore.ConcurrentUpdateException(DOC, "a", "b");
+
+        IngestResult result = service.ingestAll().files().getFirst();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.message()).startsWith("Document " + DOC + " was changed by another update");
     }
 
     @Test

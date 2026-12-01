@@ -1,7 +1,8 @@
 # Static ingestion (Story 1, `ingest-static`)
 
 S1-T1 ingests PDFs from the resource folder end to end: validate, parse, chunk with overlap, embed,
-store in pgvector with the full metadata schema.
+store in pgvector with the full metadata schema. S1-T2 adds the [update process](#update-process): a changed
+file is detected by checksum and its chunks are replaced atomically.
 
 ## Resource folder
 
@@ -47,8 +48,8 @@ Each file ends with one of these statuses:
 | :--- | :--- |
 | `INGESTED` | New document, chunks stored |
 | `UNCHANGED` | SHA-256 equals the checksum on the stored chunks: nothing parsed, nothing written |
-| `CHANGED` | Content differs from the stored version. Not replaced yet: that is the update process, S1-T2 |
-| `FAILED` | Rejected or failed, with the reason. Nothing written |
+| `UPDATED` | Content differs from the stored version: the old chunks were replaced by the new ones in one transaction. `previousChunks` is the old count, `chunks` the new one |
+| `FAILED` | Rejected or failed, with the reason. Nothing written; a previously stored version is kept (the message says so) |
 
 ## Configuration
 
@@ -74,7 +75,7 @@ OpenAI embedding models. 800 tokens is roughly 3,000 characters of English text.
 | Field | Example | Meaning |
 | :--- | :--- | :--- |
 | `doc_id` | `upt/internal_policy/regulament-examene.pdf` | Normalized relative path (forward slashes, NFC, lower case). Stable when the content changes |
-| `version` | `1` | Document version |
+| `version` | `1` | Document version: 1, then +1 each time the file is replaced by the update process |
 | `source` | `Regulament-Examene.pdf` | File name as in the folder |
 | `page` | `12` | Page where the chunk's text starts (1-based) |
 | `page_end` | `13` | Page where it ends |
@@ -89,7 +90,7 @@ OpenAI embedding models. 800 tokens is roughly 3,000 characters of English text.
 | `ingested_at` | `2026-11-28T10:00:00Z` | When the document was stored |
 
 Chunk ids are `UUID.nameUUIDFromBytes(doc_id | checksum | chunk_index)`: the same content always produces the
-same ids, so a retried run upserts instead of duplicating. A changed file produces new ids.
+same ids. A changed file produces new ids.
 
 ## How a PDF becomes chunks
 
@@ -127,9 +128,50 @@ same ids, so a retried run upserts instead of duplicating. A changed file produc
    * a heading never ends a chunk, and a new chunk starts at a heading once the current one is half full;
    * every chunk after the first starts with an **exact suffix** of the previous chunk (up to `overlap` tokens,
      sentence-aligned when possible). Neighbour stitching (S4-T2) can then remove it by suffix/prefix matching.
-5. **Embed and store** in one transaction: `PgVectorStore.add` (embeds, then inserts) plus the manifest row. A
-   failure while embedding or inserting leaves nothing behind. S1-T2 will move embedding outside the
-   transaction.
+5. **Embed**, outside any database transaction (`ChunkStore.embed` calls the embedding model directly).
+6. **Store** in one short transaction (`ChunkStore.replace`): delete the document's old chunks (none for a new
+   document), insert the new ones with their embeddings, upsert the manifest row. A failure while embedding or
+   inserting leaves nothing behind. See [Update process](#update-process).
+
+## Update process
+
+Static files are **replaced**, not versioned side by side (keeping old versions is S2-T2, for dynamic sources).
+For each file, the service compares the SHA-256 of the file with the `checksum` on the document's stored chunks:
+
+| Stored chunks | Checksum | What happens | Log line |
+| :--- | :--- | :--- | :--- |
+| none | – | Ingested as version 1 | `ingested <doc_id> [n chunks, …]` |
+| present | equal | Nothing parsed, embedded or written | `skipped (unchanged) <doc_id> [n chunks, version v]` |
+| present | different | Parsed, chunked, embedded, then replaced as version v+1 | `updated <doc_id> [old -> new chunks, version v -> v+1]` |
+| any | – | Any step fails | `failed <doc_id>: <reason>; previous version v kept (n chunks)` |
+
+The slow work (parse, chunk, embed) runs **before** the transaction. Only then, in one transaction:
+
+1. `pg_advisory_xact_lock(hashtext(doc_id))` serializes writers of the same document, also across service
+   instances.
+2. The stored checksum is read again. If another writer changed it since the run started, the update fails with
+   "was changed by another update" and nothing is written.
+3. `DELETE` every chunk of the `doc_id`, batch `INSERT` the new chunks (id, content, metadata, embedding), upsert
+   the `ingest_manifest` row.
+
+Why this is safe:
+
+* **A crash or error while embedding** happens before the transaction starts: the old chunks are untouched.
+* **A failed insert** (for example a vector of the wrong dimension) rolls the whole transaction back, including
+  the delete.
+* **Readers** run under PostgreSQL's default `READ COMMITTED` isolation. Each query sees a snapshot taken when it
+  starts, and the delete and the inserts become visible together at commit. A query therefore sees the complete
+  old version or the complete new one, never a mix and never an empty result. Readers are not blocked by the
+  update.
+
+`PgVectorStore.add` cannot be used for this, because it always calls the embedding model itself; `PgChunkStore`
+writes the rows to the same table with plain JDBC. The table and its HNSW index are still created by
+`PgVectorStore`.
+
+Tests: `IngestionServiceTest` (changed, unchanged, failure while embedding, failure while replacing, concurrent
+change) and `PgChunkStoreIntegrationTest` against a real pgvector database (replacement with the expected count,
+embedding failure, insert failure rolled back, and a reader thread that queries during a slowed-down update and
+never sees an empty or mixed result). The integration tests need Docker and are skipped without it.
 
 ## Sample set
 
