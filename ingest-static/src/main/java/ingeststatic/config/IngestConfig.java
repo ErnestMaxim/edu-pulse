@@ -14,7 +14,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.file.Path;
@@ -25,11 +26,16 @@ public class IngestConfig {
 
     private static final Logger log = LoggerFactory.getLogger(IngestConfig.class);
 
+    /**
+     * The {@code VectorStore} parameter is not used by the store: it makes Spring create {@code PgVectorStore}
+     * first, which creates the {@code vector_store} table and its HNSW index.
+     */
     @Bean
-    ChunkStore chunkStore(VectorStore vectorStore, JdbcClient jdbc, TransactionTemplate tx, IngestProperties props,
+    ChunkStore chunkStore(VectorStore vectorStore, EmbeddingModel embeddingModel, JdbcTemplate jdbc,
+                          TransactionTemplate tx, IngestProperties props,
                           @Value("${spring.ai.vectorstore.pgvector.schema-name:public}") String schema,
                           @Value("${spring.ai.vectorstore.pgvector.table-name:vector_store}") String table) {
-        return new PgChunkStore(vectorStore, jdbc, tx, schema, table, props.manifest().enabled());
+        return new PgChunkStore(embeddingModel, jdbc, tx, schema, table, props.manifest().enabled());
     }
 
     @Bean
