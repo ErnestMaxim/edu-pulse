@@ -57,7 +57,8 @@ Query normalized: original="Please, what is GDPR?" normalized="what is GDPR"
 Line breaks, quotes and control characters are escaped in the log, so a question cannot forge a log line.
 Questions are logged in full, so treat these logs as potentially containing personal data.
 
-The endpoint is for checking and demonstrating the rules. The search endpoint (S3-T1) will call the same class.
+The endpoint is for checking and demonstrating the rules. The search endpoint ([metadata-filtering.md](metadata-filtering.md))
+uses the same class.
 
 ## Tests
 

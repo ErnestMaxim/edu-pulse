@@ -54,7 +54,8 @@ app:
     similarity-threshold: ${APP_RETRIEVAL_SIMILARITY_THRESHOLD:0.70}
     filter:
       # Whitelist: filter expressions from URL parameters may only use these fields.
-      allowed-fields: doc_id,source,version,is_latest,page
+      # See docs/metadata-filtering.md.
+      allowed-fields: doc_id,source,doc_category,language,version,page,is_latest
       allowed-operators: eq,ne,in,gt,gte,lt,lte
   query:
     # Longer questions are rejected with 400, before any pattern runs on them.
