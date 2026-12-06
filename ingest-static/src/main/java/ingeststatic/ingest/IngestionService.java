@@ -11,7 +11,10 @@ import ingeststatic.pdf.PdfLoader;
 import ingeststatic.source.InvalidDocumentException;
 import ingeststatic.source.SourcePath;
 import ingeststatic.store.ChunkStore;
+import ingeststatic.store.ChunkStore.ConcurrentUpdateException;
+import ingeststatic.store.ChunkStore.EmbeddedChunk;
 import ingeststatic.store.ChunkStore.ManifestEntry;
+import ingeststatic.store.ChunkStore.Replacement;
 import ingeststatic.store.ChunkStore.StoredDocument;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.slf4j.Logger;
@@ -39,8 +42,11 @@ import java.util.stream.Stream;
  * Story 1 pipeline for files in the resource folder: checksum, validate, parse, chunk, embed, store.
  *
  * <p>Idempotent: a file whose SHA-256 equals the checksum on its stored chunks is skipped before parsing.
- * Chunk ids are derived from {@code doc_id + checksum + chunk_index}, so a retried run writes the same ids
- * (the vector store upserts on id) instead of duplicates.
+ *
+ * <p>Update process (S1-T2): a file whose checksum differs is parsed, chunked and embedded outside any
+ * transaction; then, in one transaction, its old chunks are deleted and the new ones inserted, with the version
+ * incremented. A failure at any step keeps the previous version. Chunk ids are derived from
+ * {@code doc_id + checksum + chunk_index}, so each version has its own ids.
  */
 public class IngestionService {
 
@@ -90,8 +96,8 @@ public class IngestionService {
                 results.add(ingest(file));
             }
             IngestResult.Report report = IngestResult.Report.of(results);
-            log.info("Ingestion run finished: {} ingested, {} unchanged, {} changed, {} failed",
-                    report.ingested(), report.unchanged(), report.changed(), report.failed());
+            log.info("Ingestion run finished: {} ingested, {} unchanged, {} updated, {} failed",
+                    report.ingested(), report.unchanged(), report.updated(), report.failed());
             return report;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -126,6 +132,7 @@ public class IngestionService {
     IngestResult ingest(Path file) {
         String display = root.relativize(file.toAbsolutePath().normalize()).toString().replace('\\', '/');
         SourcePath source = null;
+        StoredDocument previous = null;
         try {
             source = SourcePath.of(root, file);
             byte[] bytes = loader.readBytes(file);
@@ -133,18 +140,17 @@ public class IngestionService {
 
             Optional<StoredDocument> stored = store.find(source.docId());
             if (stored.isPresent()) {
-                if (stored.get().checksum().equals(checksum)) {
-                    log.info("skipped (unchanged) {} [{} chunks]", source.docId(), stored.get().chunkCount());
-                    return new IngestResult(display, Status.UNCHANGED, source.docId(), stored.get().chunkCount(),
-                            "Same checksum as stored version " + stored.get().version());
+                previous = stored.get();
+                if (previous.checksum().equals(checksum)) {
+                    log.info("skipped (unchanged) {} [{} chunks, version {}]", source.docId(), previous.chunkCount(),
+                            previous.version());
+                    return new IngestResult(display, Status.UNCHANGED, source.docId(), previous.chunkCount(), 0,
+                            "Same checksum as stored version " + previous.version());
                 }
-                log.warn("changed {}: stored checksum differs; replacement is handled by the update process (S1-T2)",
-                        source.docId());
-                return new IngestResult(display, Status.CHANGED, source.docId(), stored.get().chunkCount(),
-                        "Content changed since version " + stored.get().version()
-                                + "; not replaced (update process S1-T2)");
             }
+            int version = previous == null ? FIRST_VERSION : previous.version() + 1;
 
+            // Slow work first, outside any transaction: parse, chunk, embed. A failure here writes nothing.
             ReadResult read;
             try (PDDocument pdf = loader.open(bytes)) {
                 read = reader.read(pdf);
@@ -162,21 +168,41 @@ public class IngestionService {
             List<Document> documents = new ArrayList<>(chunks.size());
             for (Chunk c : chunks) {
                 documents.add(new Document(chunkId(source.docId(), checksum, c.index()), c.text(),
-                        metadata(source, checksum, title, language, c, now)));
+                        metadata(source, checksum, version, title, language, c, now)));
             }
-            store.save(documents, new ManifestEntry(source.docId(), source.tenantId(), source.category().name(),
-                    checksum, FIRST_VERSION, embeddingModel, documents.size(), now));
-            log.info("ingested {} [{} chunks, {} pages, {}]", source.docId(), documents.size(), read.pages().size(),
-                    language);
-            return new IngestResult(display, Status.INGESTED, source.docId(), documents.size(), null);
-        } catch (InvalidDocumentException e) {
-            log.warn("failed {}: {}", display, e.getMessage());
-            return new IngestResult(display, Status.FAILED, source == null ? null : source.docId(), 0, e.getMessage());
+            List<EmbeddedChunk> embedded = store.embed(documents);
+
+            // Then one short transaction: delete the old chunks, insert the new ones, update the manifest.
+            Replacement replaced = store.replace(source.docId(), previous == null ? null : previous.checksum(),
+                    embedded, new ManifestEntry(source.docId(), source.tenantId(), source.category().name(),
+                            checksum, version, embeddingModel, documents.size(), now));
+            if (previous == null) {
+                log.info("ingested {} [{} chunks, {} pages, {}]", source.docId(), replaced.newChunks(),
+                        read.pages().size(), language);
+                return new IngestResult(display, Status.INGESTED, source.docId(), replaced.newChunks(), 0, null);
+            }
+            log.info("updated {} [{} -> {} chunks, version {} -> {}]", source.docId(), replaced.oldChunks(),
+                    replaced.newChunks(), previous.version(), version);
+            return new IngestResult(display, Status.UPDATED, source.docId(), replaced.newChunks(),
+                    replaced.oldChunks(), "Replaced version " + previous.version() + " with version " + version);
+        } catch (InvalidDocumentException | ConcurrentUpdateException e) {
+            log.warn("failed {}: {}{}", display, e.getMessage(), kept(previous));
+            return failed(display, source, previous, e.getMessage());
         } catch (Exception e) {
-            log.error("failed {}: unexpected error", display, e);
-            return new IngestResult(display, Status.FAILED, source == null ? null : source.docId(), 0,
-                    "Unexpected error: " + e.getMessage());
+            log.error("failed {}: unexpected error{}", display, kept(previous), e);
+            return failed(display, source, previous, "Unexpected error: " + e.getMessage());
         }
+    }
+
+    private static IngestResult failed(String display, SourcePath source, StoredDocument previous, String reason) {
+        return new IngestResult(display, Status.FAILED, source == null ? null : source.docId(),
+                previous == null ? 0 : previous.chunkCount(), 0, reason + kept(previous));
+    }
+
+    /** Suffix for failure messages: a failed update keeps the stored version. */
+    private static String kept(StoredDocument previous) {
+        return previous == null ? ""
+                : "; previous version " + previous.version() + " kept (" + previous.chunkCount() + " chunks)";
     }
 
     /** Hidden files (.DS_Store, .gitkeep) and README files describing the folder are not documents. */
@@ -190,11 +216,11 @@ public class IngestionService {
                 .toString();
     }
 
-    private Map<String, Object> metadata(SourcePath source, String checksum, String title, String language,
-                                         Chunk c, Instant now) {
+    private Map<String, Object> metadata(SourcePath source, String checksum, int version, String title,
+                                         String language, Chunk c, Instant now) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put(MetadataKeys.DOC_ID, source.docId());
-        m.put(MetadataKeys.VERSION, FIRST_VERSION);
+        m.put(MetadataKeys.VERSION, version);
         m.put(MetadataKeys.SOURCE, source.fileName());
         m.put(MetadataKeys.PAGE, c.page());
         m.put(MetadataKeys.PAGE_END, c.pageEnd());

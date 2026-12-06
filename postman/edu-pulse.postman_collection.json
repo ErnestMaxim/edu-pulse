@@ -32,7 +32,7 @@
       "request": {
         "method": "POST",
         "url": "{{baseUrl}}/ingest",
-        "description": "Scans the whole resource folder (resources/<tenant>/<category>/<file>.pdf). Each file is INGESTED, UNCHANGED, CHANGED or FAILED with a reason. A second call while a run is going returns 409."
+        "description": "Scans the whole resource folder (resources/<tenant>/<category>/<file>.pdf). Each file is INGESTED, UNCHANGED, UPDATED (old chunks replaced atomically) or FAILED with a reason. A second call while a run is going returns 409."
       },
       "event": [
         {
@@ -43,7 +43,7 @@
               "pm.test('report returned', () => {",
               "    pm.response.to.have.status(200);",
               "    const r = pm.response.json();",
-              "    pm.expect(r).to.include.keys('ingested', 'unchanged', 'changed', 'failed', 'files');",
+              "    pm.expect(r).to.include.keys('ingested', 'unchanged', 'updated', 'failed', 'files');",
               "});",
               "pm.test('no file failed', () => {",
               "    const failed = pm.response.json().files.filter(f => f.status === 'FAILED');",
@@ -70,7 +70,7 @@
             }
           ]
         },
-        "description": "Ingests one file. 200 for INGESTED / UNCHANGED / CHANGED, 422 if the file is rejected, 400 for a path outside the resource folder."
+        "description": "Ingests one file. 200 for INGESTED / UNCHANGED / UPDATED, 422 if the file is rejected, 400 for a path outside the resource folder."
       },
       "event": [
         {
@@ -80,7 +80,7 @@
             "exec": [
               "pm.test('file accepted', () => {",
               "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().status).to.be.oneOf(['INGESTED', 'UNCHANGED', 'CHANGED']);",
+              "    pm.expect(pm.response.json().status).to.be.oneOf(['INGESTED', 'UNCHANGED', 'UPDATED']);",
               "});"
             ]
           }
