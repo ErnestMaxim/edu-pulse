@@ -89,7 +89,8 @@ stays the same when the file content changes. Files outside this layout are reje
 * **Java 21**, **Spring Boot 4**, **Spring AI 2.0**, **Spring Cloud 2025.1** (Eureka, Gateway)
 * **PostgreSQL 16 + pgvector** via Spring AI's `PgVectorStore`
 * **Embeddings and chat** through any OpenAI-compatible API (default `text-embedding-3-small`, `gpt-4o-mini`)
-* **PDF parsing** with Spring AI's PDF reader (PDFBox), plus column detection and a structure-aware chunker
+* **PDF parsing** with Spring AI's PDF reader (PDFBox), plus column detection and a structure-aware chunker, shared by both ingestion services through the `ingest-core` library module
+* **Web pages** cleaned with Jsoup, **Markdown** parsed with commonmark-java
 * **Docker Compose**, one container per service
 
 ---
@@ -100,13 +101,13 @@ Every chunk in `vector_store` carries:
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
-| `doc_id` | string | Normalized relative path, stable across content changes |
+| `doc_id` | string | Normalized relative path (or, for a remote source, the canonical URL), stable across content changes |
 | `version` | int | Document version, starting at 1 |
-| `source` | string | File name, for example `gdpr.pdf` |
+| `source` | string | File name, for example `gdpr.pdf` (last URL segment for a remote source) |
 | `page` | int | Page where the chunk starts (1-based) |
 | `page_end` | int | Page where the chunk ends |
 | `chunk_index` | int | Position of the chunk in the document (0-based) |
-| `checksum` | string | SHA-256 of the file |
+| `checksum` | string | SHA-256 of the file (of the extracted text for web pages and Markdown) |
 | `tenant_id` | string | Tenant from the folder, or `_shared` |
 | `doc_category` | string | `EXTERNAL_REGULATION`, `ACCREDITATION_STANDARD`, `INTERNAL_POLICY` or `AUDIT_REPORT` |
 | `title` | string | PDF title, or the file name |
@@ -115,7 +116,14 @@ Every chunk in `vector_store` carries:
 | `embedding_model` | string | Model used for the embedding |
 | `ingested_at` | string | ISO-8601 timestamp |
 
-Later stories add `is_latest`, `valid_from` (S2-T2), and `source_url`, `fetch_date` (S2-T1).
+Chunks from the Internet (S2-T1) also carry:
+
+| Field | Type | Meaning |
+| :--- | :--- | :--- |
+| `source_url` | string | URL the content came from |
+| `fetch_date` | string | When it was downloaded, ISO-8601 UTC |
+
+S2-T2 adds `is_latest` and `valid_from`. See [docs/dynamic-ingestion.md](docs/dynamic-ingestion.md).
 
 ---
 
