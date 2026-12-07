@@ -1,4 +1,4 @@
-package ingeststatic.chunk;
+package ingestcore.chunk;
 
 import java.util.List;
 

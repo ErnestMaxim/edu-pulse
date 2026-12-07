@@ -1,4 +1,4 @@
-package ingeststatic.chunk;
+package ingestcore.chunk;
 
 /**
  * One chunk, ready to embed.

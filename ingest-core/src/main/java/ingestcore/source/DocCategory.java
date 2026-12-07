@@ -1,4 +1,4 @@
-package ingeststatic.source;
+package ingestcore.source;
 
 import java.util.Arrays;
 import java.util.Locale;

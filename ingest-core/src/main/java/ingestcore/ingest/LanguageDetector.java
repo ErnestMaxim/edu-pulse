@@ -1,10 +1,10 @@
-package ingeststatic.ingest;
+package ingestcore.ingest;
 
 import java.util.Locale;
 import java.util.Set;
 
 /** Tells Romanian from English by counting diacritics and common function words. Good enough for metadata. */
-final class LanguageDetector {
+public final class LanguageDetector {
 
     private static final Set<String> RO = Set.of("și", "si", "în", "pentru", "care", "este", "sau", "din", "cu",
             "privind", "prezentul", "conform", "universității", "studenților", "nu", "pe", "la", "ale");
@@ -14,7 +14,7 @@ final class LanguageDetector {
     private LanguageDetector() {
     }
 
-    static String detect(String text) {
+    public static String detect(String text) {
         String sample = text.length() > 20_000 ? text.substring(0, 20_000) : text;
         int ro = 0;
         int en = 0;

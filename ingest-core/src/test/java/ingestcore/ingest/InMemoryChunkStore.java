@@ -1,6 +1,7 @@
-package ingeststatic.ingest;
+package ingestcore.ingest;
 
-import ingeststatic.store.ChunkStore;
+import ingestcore.store.ChunkStore;
+
 import org.springframework.ai.document.Document;
 
 import java.util.ArrayList;
@@ -11,15 +12,15 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Test double with the same replace-all-chunks-of-a-document semantics as the pgvector store. */
-class InMemoryChunkStore implements ChunkStore {
+public class InMemoryChunkStore implements ChunkStore {
 
-    final Map<String, Document> chunks = new LinkedHashMap<>();
-    final Map<String, ManifestEntry> manifest = new LinkedHashMap<>();
-    int embedCalls;
-    int replaceCalls;
+    public final Map<String, Document> chunks = new LinkedHashMap<>();
+    public final Map<String, ManifestEntry> manifest = new LinkedHashMap<>();
+    public int embedCalls;
+    public int replaceCalls;
     /** When set, the next {@link #embed} or {@link #replace} throws it instead of doing anything. */
-    RuntimeException failOnEmbed;
-    RuntimeException failOnReplace;
+    public RuntimeException failOnEmbed;
+    public RuntimeException failOnReplace;
 
     @Override
     public Optional<StoredDocument> find(String docId) {
@@ -63,7 +64,7 @@ class InMemoryChunkStore implements ChunkStore {
         return new ArrayList<>(manifest.values());
     }
 
-    List<Document> chunksOf(String docId) {
+    public List<Document> chunksOf(String docId) {
         return chunks.values().stream().filter(d -> docId.equals(d.getMetadata().get(MetadataKeys.DOC_ID))).toList();
     }
 }

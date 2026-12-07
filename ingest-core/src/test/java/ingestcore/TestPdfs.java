@@ -1,4 +1,4 @@
-package ingeststatic;
+package ingestcore;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;

@@ -1,4 +1,4 @@
-package ingeststatic.chunk;
+package ingestcore.chunk;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tokenizer.JTokkitTokenCountEstimator;

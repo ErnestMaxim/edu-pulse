@@ -1,4 +1,4 @@
-package ingeststatic.store;
+package ingestcore.store;
 
 import org.springframework.ai.document.Document;
 

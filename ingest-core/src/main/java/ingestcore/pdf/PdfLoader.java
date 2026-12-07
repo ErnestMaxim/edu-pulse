@@ -1,6 +1,7 @@
-package ingeststatic.pdf;
+package ingestcore.pdf;
 
-import ingeststatic.source.InvalidDocumentException;
+import ingestcore.source.InvalidDocumentException;
+
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 

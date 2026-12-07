@@ -1,7 +1,8 @@
-package ingeststatic.chunk;
+package ingestcore.chunk;
 
-import ingeststatic.chunk.Block.Type;
-import ingeststatic.pdf.ColumnAwarePdfReader.PageText;
+import ingestcore.chunk.Block.Type;
+import ingestcore.pdf.ColumnAwarePdfReader.PageText;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Test;

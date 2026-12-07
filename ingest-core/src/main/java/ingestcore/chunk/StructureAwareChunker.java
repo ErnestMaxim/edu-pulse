@@ -1,4 +1,4 @@
-package ingeststatic.chunk;
+package ingestcore.chunk;
 
 import org.springframework.ai.tokenizer.JTokkitTokenCountEstimator;
 import org.springframework.ai.tokenizer.TokenCountEstimator;

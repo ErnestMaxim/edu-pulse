@@ -1,4 +1,4 @@
-package ingeststatic.ingest;
+package ingestcore.ingest;
 
 import java.util.List;
 

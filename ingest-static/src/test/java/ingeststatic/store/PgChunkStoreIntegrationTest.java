@@ -1,12 +1,14 @@
 package ingeststatic.store;
 
-import ingeststatic.TestPdfs;
-import ingeststatic.chunk.BlockParser;
-import ingeststatic.chunk.StructureAwareChunker;
-import ingeststatic.ingest.IngestResult;
+import ingestcore.TestPdfs;
+import ingestcore.chunk.BlockParser;
+import ingestcore.chunk.StructureAwareChunker;
+import ingestcore.ingest.IngestResult;
+import ingestcore.pdf.ColumnAwarePdfReader;
+import ingestcore.pdf.PdfLoader;
+import ingestcore.store.PgChunkStore;
 import ingeststatic.ingest.IngestionService;
-import ingeststatic.pdf.ColumnAwarePdfReader;
-import ingeststatic.pdf.PdfLoader;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

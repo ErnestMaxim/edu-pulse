@@ -1,4 +1,4 @@
-package ingeststatic.store;
+package ingestcore.store;
 
 import com.pgvector.PGvector;
 import org.slf4j.Logger;

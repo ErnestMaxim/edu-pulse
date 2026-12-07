@@ -1,4 +1,4 @@
-package ingeststatic.source;
+package ingestcore.source;
 
 /** A file that cannot be ingested (wrong location, not a PDF, corrupt, no text). Nothing is stored for it. */
 public class InvalidDocumentException extends RuntimeException {

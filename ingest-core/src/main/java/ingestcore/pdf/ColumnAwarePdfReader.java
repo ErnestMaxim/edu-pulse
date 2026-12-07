@@ -1,6 +1,7 @@
-package ingeststatic.pdf;
+package ingestcore.pdf;
 
-import ingeststatic.chunk.BlockParser;
+import ingestcore.chunk.BlockParser;
+
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;

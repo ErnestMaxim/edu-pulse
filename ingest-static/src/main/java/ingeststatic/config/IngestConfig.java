@@ -1,12 +1,13 @@
 package ingeststatic.config;
 
-import ingeststatic.chunk.BlockParser;
-import ingeststatic.chunk.StructureAwareChunker;
+import ingestcore.chunk.BlockParser;
+import ingestcore.chunk.StructureAwareChunker;
+import ingestcore.pdf.ColumnAwarePdfReader;
+import ingestcore.pdf.PdfLoader;
+import ingestcore.store.ChunkStore;
+import ingestcore.store.PgChunkStore;
 import ingeststatic.ingest.IngestionService;
-import ingeststatic.pdf.ColumnAwarePdfReader;
-import ingeststatic.pdf.PdfLoader;
-import ingeststatic.store.ChunkStore;
-import ingeststatic.store.PgChunkStore;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.vectorstore.VectorStore;

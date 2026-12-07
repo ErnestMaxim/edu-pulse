@@ -1,7 +1,8 @@
-package ingeststatic.pdf;
+package ingestcore.pdf;
 
-import ingeststatic.TestPdfs;
-import ingeststatic.source.InvalidDocumentException;
+import ingestcore.TestPdfs;
+import ingestcore.source.InvalidDocumentException;
+
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

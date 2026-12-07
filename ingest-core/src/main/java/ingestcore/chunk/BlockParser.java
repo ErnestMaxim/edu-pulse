@@ -1,6 +1,6 @@
-package ingeststatic.chunk;
+package ingestcore.chunk;
 
-import ingeststatic.pdf.ColumnAwarePdfReader.PageText;
+import ingestcore.pdf.ColumnAwarePdfReader.PageText;
 
 import java.util.ArrayList;
 import java.util.List;

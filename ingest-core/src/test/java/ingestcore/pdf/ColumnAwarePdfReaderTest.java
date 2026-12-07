@@ -1,7 +1,8 @@
-package ingeststatic.pdf;
+package ingestcore.pdf;
 
-import ingeststatic.TestPdfs;
-import ingeststatic.pdf.ColumnAwarePdfReader.ReadResult;
+import ingestcore.TestPdfs;
+import ingestcore.pdf.ColumnAwarePdfReader.ReadResult;
+
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.junit.jupiter.api.Test;

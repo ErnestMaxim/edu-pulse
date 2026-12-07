@@ -1,12 +1,16 @@
 package ingeststatic.ingest;
 
-import ingeststatic.TestPdfs;
-import ingeststatic.chunk.BlockParser;
-import ingeststatic.chunk.StructureAwareChunker;
-import ingeststatic.ingest.IngestResult.Status;
-import ingeststatic.pdf.ColumnAwarePdfReader;
-import ingeststatic.pdf.PdfLoader;
-import ingeststatic.source.InvalidDocumentException;
+import ingestcore.TestPdfs;
+import ingestcore.chunk.BlockParser;
+import ingestcore.chunk.StructureAwareChunker;
+import ingestcore.ingest.InMemoryChunkStore;
+import ingestcore.ingest.IngestResult;
+import ingestcore.ingest.IngestResult.Status;
+import ingestcore.ingest.MetadataKeys;
+import ingestcore.pdf.ColumnAwarePdfReader;
+import ingestcore.pdf.PdfLoader;
+import ingestcore.source.InvalidDocumentException;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -267,7 +271,7 @@ class IngestionServiceTest {
         Path file = write(DOC, TestPdfs.table());
         service.ingestAll();
         Files.write(file, TestPdfs.regulation(1));
-        store.failOnReplace = new ingeststatic.store.ChunkStore.ConcurrentUpdateException(DOC, "a", "b");
+        store.failOnReplace = new ingestcore.store.ChunkStore.ConcurrentUpdateException(DOC, "a", "b");
 
         IngestResult result = service.ingestAll().files().getFirst();
 
