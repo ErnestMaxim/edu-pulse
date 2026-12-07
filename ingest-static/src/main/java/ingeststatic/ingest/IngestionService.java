@@ -51,6 +51,9 @@ import java.util.stream.Stream;
  * transaction; then, in one transaction, its old chunks are deleted and the new ones inserted, with the version
  * incremented. A failure at any step keeps the previous version. Chunk ids are derived from
  * {@code doc_id + checksum + chunk_index}, so each version has its own ids.
+ *
+ * <p>Static files are replaced, not versioned side by side (that is S2-T2, for remote sources only), so their
+ * chunks are always {@code is_latest=true} and stay visible to the retrieval default.
  */
 public class IngestionService {
 
@@ -237,6 +240,8 @@ public class IngestionService {
         m.put(MetadataKeys.LANGUAGE, language);
         m.put(MetadataKeys.EMBEDDING_MODEL, embeddingModel);
         m.put(MetadataKeys.INGESTED_AT, now.toString());
+        m.put(MetadataKeys.IS_LATEST, true);
+        m.put(MetadataKeys.VALID_FROM, now.toString());
         return m;
     }
 

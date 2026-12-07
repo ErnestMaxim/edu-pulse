@@ -42,11 +42,36 @@ class RemoteIngestionServiceTest {
     private final TestServer server = new TestServer();
     private InMemoryChunkStore store;
     private RemoteIngestionService service;
+    private MutableClock clock;
+
+    /** A fixed clock that a test can move forward. */
+    static final class MutableClock extends Clock {
+        private Instant now = NOW;
+
+        void advance(Duration d) {
+            now = now.plus(d);
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
 
     @BeforeEach
     void setUp() {
         store = new InMemoryChunkStore();
-        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        clock = new MutableClock();
         // Plain http is allowed only so the local test server can be used; the https rule has its own tests.
         SafeFetcher fetcher = new SafeFetcher(new HttpsOnlyPolicy(false), Duration.ofSeconds(5), 3, "test", clock);
         GitHubDocs github = new GitHubDocs(fetcher, server.url("/api"), server.url("/raw"), "github.com", "", 10);
@@ -134,27 +159,94 @@ class RemoteIngestionServiceTest {
                 .isEqualTo(PdfLoader.sha256(pdf));
     }
 
+    private static final String V1 = "<main><h1>Rules</h1><p>Version one of the rules.</p></main>";
+    private static final String V2 = "<main><h1>Rules</h1><p>Version two of the rules.</p></main>";
+
+    private IngestResult ingestPage(String html) {
+        server.serve("/page.html", "text/html", html);
+        return service.ingestBatch(List.of(SourceRequest.of(url("/page.html")))).files().getFirst();
+    }
+
+    private String pageId() {
+        return url("/page.html").toLowerCase();
+    }
+
     @Test
-    void sameContentTwiceIsUnchangedAndChangedContentUpdates() {
-        server.serve("/page.html", "text/html", "<main><h1>Rules</h1><p>Version one of the rules.</p></main>");
-        service.ingestBatch(List.of(SourceRequest.of(url("/page.html"))));
+    void sameContentDoesNotCreateANewVersion() {
+        ingestPage(V1);
         int count = store.chunks.size();
 
-        // Different markup, same content: not re-embedded.
-        server.serve("/page.html", "text/html",
-                "<main><h1>Rules</h1><p>Version one of the rules.</p></main><footer>Rendered at 10:01</footer>");
-        IngestResult second = service.ingestBatch(List.of(SourceRequest.of(url("/page.html")))).files().getFirst();
+        // Different markup, same content: not re-embedded, no version 2.
+        IngestResult second = ingestPage(V1 + "<footer>Rendered at 10:01</footer>");
+
         assertThat(second.status()).isEqualTo(Status.UNCHANGED);
         assertThat(store.chunks).hasSize(count);
         assertThat(store.embedCalls).isEqualTo(1);
+        assertThat(store.addVersionCalls).isEqualTo(1);
+        assertThat(store.versionOf(pageId(), 2)).isEmpty();
+        assertThat(store.latestOf(pageId())).allSatisfy(d ->
+                assertThat(d.getMetadata().get(MetadataKeys.IS_LATEST)).isEqualTo(true));
+    }
 
-        server.serve("/page.html", "text/html", "<main><h1>Rules</h1><p>Version two of the rules.</p></main>");
-        IngestResult third = service.ingestBatch(List.of(SourceRequest.of(url("/page.html")))).files().getFirst();
-        assertThat(third.status()).isEqualTo(Status.UPDATED);
-        assertThat(chunksOf(url("/page.html"))).allSatisfy(d -> {
+    @Test
+    void changedContentAddsAVersionAndKeepsTheOldOneAsNotLatest() {
+        ingestPage(V1);
+        int v1Count = store.chunks.size();
+        clock.advance(Duration.ofHours(1));
+
+        IngestResult second = ingestPage(V2);
+
+        assertThat(second.status()).isEqualTo(Status.UPDATED);
+        assertThat(second.previousChunks()).isEqualTo(v1Count);
+        assertThat(second.message()).isEqualTo("Added version 2; version 1 kept as not latest");
+        assertThat(store.replaceCalls).isZero();
+        assertThat(store.versionOf(pageId(), 1)).hasSize(v1Count).allSatisfy(d -> {
+            assertThat(d.getText()).contains("Version one");
+            assertThat(d.getMetadata().get(MetadataKeys.IS_LATEST)).isEqualTo(false);
+            assertThat(d.getMetadata().get(MetadataKeys.VALID_FROM)).isEqualTo("2026-12-07T10:00:00Z");
+            assertThat(d.getMetadata().get(MetadataKeys.VALID_TO)).isEqualTo("2026-12-07T11:00:00Z");
+        });
+        assertThat(store.latestOf(pageId())).isNotEmpty().allSatisfy(d -> {
             assertThat(d.getText()).contains("Version two");
             assertThat(d.getMetadata().get(MetadataKeys.VERSION)).isEqualTo(2);
+            assertThat(d.getMetadata().get(MetadataKeys.IS_LATEST)).isEqualTo(true);
+            assertThat(d.getMetadata().get(MetadataKeys.VALID_FROM)).isEqualTo("2026-12-07T11:00:00Z");
+            assertThat(d.getMetadata()).doesNotContainKey(MetadataKeys.VALID_TO);
         });
+        assertThat(store.manifest.get(pageId()).version()).isEqualTo(2);
+    }
+
+    @Test
+    void contentThatChangesBackBecomesANewVersionWithItsOwnIds() {
+        ingestPage(V1);
+        ingestPage(V2);
+
+        IngestResult third = ingestPage(V1);
+
+        assertThat(third.status()).isEqualTo(Status.UPDATED);
+        assertThat(store.versionOf(pageId(), 3)).isNotEmpty().allSatisfy(d ->
+                assertThat(d.getText()).contains("Version one"));
+        assertThat(store.versionOf(pageId(), 1)).isNotEmpty();
+        assertThat(store.latestOf(pageId())).extracting(d -> d.getMetadata().get(MetadataKeys.VERSION))
+                .containsOnly(3);
+    }
+
+    @Test
+    void failedWriteOfANewVersionLeavesTheOldOneLatest(CapturedOutput output) {
+        ingestPage(V1);
+        var before = Map.copyOf(store.chunks);
+        store.failOnReplace = new IllegalStateException("insert failed");
+
+        IngestResult result = ingestPage(V2);
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.message()).contains("previous version 1 kept");
+        assertThat(store.chunks).isEqualTo(before);
+        assertThat(store.latestOf(pageId())).isNotEmpty().allSatisfy(d -> {
+            assertThat(d.getMetadata().get(MetadataKeys.IS_LATEST)).isEqualTo(true);
+            assertThat(d.getText()).contains("Version one");
+        });
+        assertThat(output).contains("failed " + url("/page.html"));
     }
 
     @Test

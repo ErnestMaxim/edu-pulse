@@ -16,7 +16,7 @@ import ingestcore.store.ChunkStore;
 import ingestcore.store.ChunkStore.ConcurrentUpdateException;
 import ingestcore.store.ChunkStore.EmbeddedChunk;
 import ingestcore.store.ChunkStore.ManifestEntry;
-import ingestcore.store.ChunkStore.Replacement;
+import ingestcore.store.ChunkStore.NewVersion;
 import ingestcore.store.ChunkStore.StoredDocument;
 import ingestdynamic.extract.ContentExtractor;
 import ingestdynamic.extract.ExtractedDocument;
@@ -59,11 +59,13 @@ import java.util.stream.Collectors;
  * <p>Web pages and PDFs share the chunker, the language detection and the store with ingest-static. Every chunk
  * gets the full metadata schema plus {@code source_url} and {@code fetch_date}.
  *
- * <p>Storage follows the S1-T2 rules until S2-T2 adds versioning: same checksum means nothing is written, a
- * changed source replaces its previous chunks in one transaction with the version incremented. For web pages
- * and Markdown the checksum is taken over the extracted text, so a page whose markup changes but whose content
- * does not (ads, tokens, timestamps in the layout) is not re-embedded. For PDFs it is the SHA-256 of the file,
- * as in ingest-static.
+ * <p>Versioning (S2-T2): a checksum equal to the latest stored version means nothing is written. A changed source
+ * becomes version {@code previous + 1} with {@code is_latest=true} and {@code valid_from = now}; in the same
+ * transaction the previous chunks are kept but marked {@code is_latest=false} (unlike static files, which are
+ * replaced). A failure at any step leaves the previous version stored and still latest. For web pages and
+ * Markdown the checksum is taken over the extracted text, so a page whose markup changes but whose content does
+ * not (ads, tokens, timestamps in the layout) is not re-embedded. For PDFs it is the SHA-256 of the file, as in
+ * ingest-static.
  */
 public class RemoteIngestionService {
 
@@ -202,22 +204,24 @@ public class RemoteIngestionService {
                 m.put(MetadataKeys.LANGUAGE, language);
                 m.put(MetadataKeys.EMBEDDING_MODEL, embeddingModel);
                 m.put(MetadataKeys.INGESTED_AT, now.toString());
+                m.put(MetadataKeys.IS_LATEST, true);
+                m.put(MetadataKeys.VALID_FROM, now.toString());
                 m.put(MetadataKeys.SOURCE_URL, documentUrl.toString());
                 m.put(MetadataKeys.FETCH_DATE, fetched.fetchedAt().toString());
-                documents.add(new Document(chunkId(docId, parsed.checksum(), c.index()), c.text(), m));
+                documents.add(new Document(chunkId(docId, version, parsed.checksum(), c.index()), c.text(), m));
             }
             List<EmbeddedChunk> embedded = store.embed(documents);
-            Replacement replaced = store.replace(docId, previous == null ? null : previous.checksum(), embedded,
+            NewVersion added = store.addVersion(docId, previous == null ? null : previous.checksum(), embedded,
                     new ManifestEntry(docId, source.tenantId(), source.category().name(), parsed.checksum(),
                             version, embeddingModel, documents.size(), now));
             if (previous == null) {
-                log.info("ingested {} [{}, {} chunks, {}]", display, parsed.type(), replaced.newChunks(), language);
-                return new IngestResult(display, Status.INGESTED, docId, replaced.newChunks(), 0, null);
+                log.info("ingested {} [{}, {} chunks, {}]", display, parsed.type(), added.newChunks(), language);
+                return new IngestResult(display, Status.INGESTED, docId, added.newChunks(), 0, null);
             }
-            log.info("updated {} [{} -> {} chunks, version {} -> {}]", display, replaced.oldChunks(),
-                    replaced.newChunks(), previous.version(), version);
-            return new IngestResult(display, Status.UPDATED, docId, replaced.newChunks(), replaced.oldChunks(),
-                    "Replaced version " + previous.version() + " with version " + version);
+            log.info("updated {} [{} -> {} chunks, version {} -> {}, version {} kept]", display,
+                    added.supersededChunks(), added.newChunks(), previous.version(), version, previous.version());
+            return new IngestResult(display, Status.UPDATED, docId, added.newChunks(), added.supersededChunks(),
+                    "Added version " + version + "; version " + previous.version() + " kept as not latest");
         } catch (FetchException | InvalidDocumentException | ConcurrentUpdateException e) {
             previous = previous != null ? previous : storedVersion(docId);
             log.warn("failed {}: {}{}", display, reason(e), kept(previous));
@@ -292,10 +296,14 @@ public class RemoteIngestionService {
                 && body[4] == '-';
     }
 
-    /** Deterministic chunk id (UUID v3), same scheme as ingest-static. */
-    static String chunkId(String docId, String checksum, int chunkIndex) {
-        return UUID.nameUUIDFromBytes((docId + "|" + checksum + "|" + chunkIndex).getBytes(StandardCharsets.UTF_8))
-                .toString();
+    /**
+     * Deterministic chunk id (UUID v3). Unlike ingest-static the version is part of it: old versions stay in the
+     * table, so content that changes back to an earlier text (v1, v2, then v1 again as v3) must not reuse the ids
+     * of the kept v1 rows.
+     */
+    static String chunkId(String docId, int version, String checksum, int chunkIndex) {
+        return UUID.nameUUIDFromBytes((docId + "|v" + version + "|" + checksum + "|" + chunkIndex)
+                .getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     private static String reason(RuntimeException e) {

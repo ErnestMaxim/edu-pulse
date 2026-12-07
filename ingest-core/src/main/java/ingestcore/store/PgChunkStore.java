@@ -30,12 +30,19 @@ import java.util.regex.Pattern;
  * {@link #embed} calls the embedding model outside any transaction, and {@link #replace} then deletes the old
  * chunks and inserts the new ones in a single transaction. PostgreSQL makes the delete and the inserts visible
  * together at commit, so a concurrent query sees either the complete old version or the complete new one.
- * The table and its vector index are still created by {@code PgVectorStore}.
+ * {@link #addVersion} works the same way but keeps the old chunks, flipping their {@code is_latest} to
+ * {@code false} in the same transaction as the insert. The table and its vector index are still created by
+ * {@code PgVectorStore}.
+ *
+ * <p>On start-up, chunks written before S2-T2 get {@code is_latest=true} and {@code valid_from} (their
+ * {@code ingested_at}), so the retrieval default "latest only" keeps returning them.
  */
 public class PgChunkStore implements ChunkStore, InitializingBean {
 
     private static final Logger log = LoggerFactory.getLogger(PgChunkStore.class);
     private static final Pattern IDENTIFIER = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]{0,62}");
+    /** Chunks of the current version; chunks without the field predate S2-T2 and are current. */
+    private static final String LATEST = "COALESCE(metadata->>'is_latest', 'true') = 'true'";
 
     private final EmbeddingModel embeddingModel;
     private final BatchingStrategy batching = new TokenCountBatchingStrategy();
@@ -64,6 +71,7 @@ public class PgChunkStore implements ChunkStore, InitializingBean {
         // Lookup by doc_id happens on every ingestion run, and replace deletes by doc_id.
         jdbc.sql("CREATE INDEX IF NOT EXISTS " + table.replace('.', '_') + "_doc_id_idx ON " + table
                 + " ((metadata->>'doc_id'))").update();
+        backfillVersionFields();
         if (manifestEnabled) {
             jdbc.sql("""
                     CREATE TABLE IF NOT EXISTS ingest_manifest (
@@ -80,10 +88,25 @@ public class PgChunkStore implements ChunkStore, InitializingBean {
         log.info("Chunk store ready (table {}, manifest {})", table, manifestEnabled ? "on" : "off");
     }
 
+    /**
+     * Gives chunks written before S2-T2 {@code is_latest=true} and {@code valid_from = ingested_at}. Idempotent:
+     * only rows without {@code is_latest} are touched, so after the first run it changes nothing.
+     */
+    public int backfillVersionFields() {
+        int updated = jdbc.sql("UPDATE " + table + " SET metadata = (metadata::jsonb"
+                        + " || jsonb_build_object('is_latest', true, 'valid_from', metadata::jsonb->'ingested_at'))::json"
+                        + " WHERE metadata->>'is_latest' IS NULL")
+                .update();
+        if (updated > 0) {
+            log.info("Marked {} chunks written before versioning as latest", updated);
+        }
+        return updated;
+    }
+
     @Override
     public Optional<StoredDocument> find(String docId) {
         return jdbc.sql("SELECT metadata->>'checksum' AS checksum, MAX((metadata->>'version')::int) AS version,"
-                        + " COUNT(*) AS chunks FROM " + table + " WHERE metadata->>'doc_id' = :docId"
+                        + " COUNT(*) AS chunks FROM " + table + " WHERE metadata->>'doc_id' = :docId AND " + LATEST
                         + " GROUP BY metadata->>'checksum' ORDER BY version DESC LIMIT 1")
                 .param("docId", docId)
                 .query((rs, n) -> new StoredDocument(docId, rs.getString("checksum"), rs.getInt("version"),
@@ -108,27 +131,52 @@ public class PgChunkStore implements ChunkStore, InitializingBean {
     @Override
     public Replacement replace(String docId, String expectedChecksum, List<EmbeddedChunk> chunks, ManifestEntry m) {
         return tx.execute(status -> {
-            // Serializes writers of the same document (also across service instances); released at commit.
-            jdbc.sql("SELECT 1 FROM pg_advisory_xact_lock(hashtext(:docId))").param("docId", docId)
-                    .query(Integer.class).single();
-            String current = find(docId).map(StoredDocument::checksum).orElse(null);
-            if (!Objects.equals(current, expectedChecksum)) {
-                throw new ConcurrentUpdateException(docId, expectedChecksum, current);
-            }
+            lockAndCheck(docId, expectedChecksum);
             int deleted = jdbc.sql("DELETE FROM " + table + " WHERE metadata->>'doc_id' = :docId")
                     .param("docId", docId).update();
-            jdbcTemplate.batchUpdate("INSERT INTO " + table + " (id, content, metadata, embedding)"
-                            + " VALUES (?, ?, ?::json, ?)", chunks, 500, (ps, c) -> {
-                        ps.setObject(1, UUID.fromString(c.document().getId()));
-                        ps.setString(2, c.document().getText());
-                        ps.setString(3, json.writeValueAsString(c.document().getMetadata()));
-                        ps.setObject(4, new PGvector(c.embedding()));
-                    });
+            insert(chunks);
             if (manifestEnabled) {
                 upsertManifest(m);
             }
             return new Replacement(deleted, chunks.size());
         });
+    }
+
+    @Override
+    public NewVersion addVersion(String docId, String expectedChecksum, List<EmbeddedChunk> chunks, ManifestEntry m) {
+        return tx.execute(status -> {
+            lockAndCheck(docId, expectedChecksum);
+            int superseded = jdbc.sql("UPDATE " + table + " SET metadata = (metadata::jsonb"
+                            + " || jsonb_build_object('is_latest', false, 'valid_to', CAST(:validTo AS text)))::json"
+                            + " WHERE metadata->>'doc_id' = :docId AND " + LATEST)
+                    .param("docId", docId).param("validTo", m.ingestedAt().toString()).update();
+            insert(chunks);
+            if (manifestEnabled) {
+                upsertManifest(m);
+            }
+            return new NewVersion(superseded, chunks.size());
+        });
+    }
+
+    /** Inside the write transaction: serializes writers of the document and checks nobody changed it meanwhile. */
+    private void lockAndCheck(String docId, String expectedChecksum) {
+        // Serializes writers of the same document (also across service instances); released at commit.
+        jdbc.sql("SELECT 1 FROM pg_advisory_xact_lock(hashtext(:docId))").param("docId", docId)
+                .query(Integer.class).single();
+        String current = find(docId).map(StoredDocument::checksum).orElse(null);
+        if (!Objects.equals(current, expectedChecksum)) {
+            throw new ConcurrentUpdateException(docId, expectedChecksum, current);
+        }
+    }
+
+    private void insert(List<EmbeddedChunk> chunks) {
+        jdbcTemplate.batchUpdate("INSERT INTO " + table + " (id, content, metadata, embedding)"
+                + " VALUES (?, ?, ?::json, ?)", chunks, 500, (ps, c) -> {
+                    ps.setObject(1, UUID.fromString(c.document().getId()));
+                    ps.setString(2, c.document().getText());
+                    ps.setString(3, json.writeValueAsString(c.document().getMetadata()));
+                    ps.setObject(4, new PGvector(c.embedding()));
+                });
     }
 
     private void upsertManifest(ManifestEntry m) {
