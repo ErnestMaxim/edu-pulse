@@ -219,11 +219,26 @@ public class RemoteIngestionService {
             return new IngestResult(display, Status.UPDATED, docId, replaced.newChunks(), replaced.oldChunks(),
                     "Replaced version " + previous.version() + " with version " + version);
         } catch (FetchException | InvalidDocumentException | ConcurrentUpdateException e) {
+            previous = previous != null ? previous : storedVersion(docId);
             log.warn("failed {}: {}{}", display, reason(e), kept(previous));
             return failed(display, docId, previous, reason(e));
         } catch (Exception e) {
+            previous = previous != null ? previous : storedVersion(docId);
             log.error("failed {}: unexpected error{}", display, kept(previous), e);
             return failed(display, docId, previous, "Unexpected error: " + e.getMessage());
+        }
+    }
+
+    /**
+     * The stored version of a document that failed before it was looked up (timeout, HTTP error, unreadable
+     * content), so the report says it is kept. {@code null} if there is none or the store cannot be read.
+     */
+    private StoredDocument storedVersion(String docId) {
+        try {
+            return store.find(docId).orElse(null);
+        } catch (RuntimeException e) {
+            log.debug("could not look up stored version of {}", docId, e);
+            return null;
         }
     }
 

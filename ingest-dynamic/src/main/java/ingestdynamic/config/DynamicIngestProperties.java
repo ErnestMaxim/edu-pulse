@@ -19,7 +19,7 @@ public record DynamicIngestProperties(
      * @param userAgent      sent with every request
      */
     public record Ingest(
-            @DefaultValue("10") int timeoutSeconds,
+            @DefaultValue("30") int timeoutSeconds,
             @DefaultValue("true") boolean httpsOnly,
             @DefaultValue("5") int maxRedirects,
             @DefaultValue("20") int maxSizeMb,

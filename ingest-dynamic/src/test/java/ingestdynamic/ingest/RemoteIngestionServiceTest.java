@@ -158,6 +158,23 @@ class RemoteIngestionServiceTest {
     }
 
     @Test
+    void failedDownloadOfAStoredSourceKeepsAndReportsThePreviousVersion(CapturedOutput output) {
+        server.serve("/page.html", "text/html", "<main><h1>Rules</h1><p>Stored rules text.</p></main>");
+        service.ingestBatch(List.of(SourceRequest.of(url("/page.html"))));
+        int stored = chunksOf(url("/page.html")).size();
+
+        // The download fails before the stored version is looked up (as a timeout does).
+        server.status("/page.html", 503);
+        IngestResult result = service.ingestBatch(List.of(SourceRequest.of(url("/page.html")))).files().getFirst();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.chunks()).isEqualTo(stored);
+        assertThat(result.message()).isEqualTo("HTTP 503; previous version 1 kept (" + stored + " chunks)");
+        assertThat(chunksOf(url("/page.html"))).hasSize(stored);
+        assertThat(output).contains("failed " + url("/page.html") + ": HTTP 503; previous version 1 kept");
+    }
+
+    @Test
     void invalidEntriesFailOnTheirOwn(CapturedOutput output) {
         server.serve("/ok.html", "text/html", "<p>Fine content here.</p>");
 

@@ -59,7 +59,7 @@ app:
     allowed-domains: ${APP_INGEST_ALLOWED_DOMAINS:}
     max-size-mb: ${APP_INGEST_MAX_SIZE_MB:20}
     # One deadline per request: connect, headers and body.
-    timeout-seconds: ${APP_INGEST_TIMEOUT_SECONDS:10}
+    timeout-seconds: ${APP_INGEST_TIMEOUT_SECONDS:30}
     https-only: true
     max-redirects: 5
     max-batch-size: ${APP_INGEST_MAX_BATCH_SIZE:50}

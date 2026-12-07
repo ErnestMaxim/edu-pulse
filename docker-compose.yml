@@ -166,6 +166,8 @@ services:
       # Only these domains may be fetched. Private IP ranges must be blocked in code (SSRF).
       APP_INGEST_ALLOWED_DOMAINS: "${INGEST_ALLOWED_DOMAINS:-}"
       APP_INGEST_MAX_SIZE_MB: "${INGEST_MAX_SIZE_MB:-20}"
+      # Deadline per download (connect, headers and body). Large PDFs on slow sites need more than 10 s.
+      APP_INGEST_TIMEOUT_SECONDS: "${INGEST_TIMEOUT_SECONDS:-30}"
       APP_INGEST_BLOCK_PRIVATE_NETWORKS: "true"
       # Optional: raises the GitHub API limit for GITHUB_DOCS sources (60 -> 5000 requests per hour).
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"

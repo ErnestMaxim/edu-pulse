@@ -74,7 +74,7 @@ All HTTP goes through `ingestdynamic.fetch.SafeFetcher`, so the security control
   somewhere the policy forbids. For now the policy (`HttpsOnlyPolicy`) accepts only absolute `https` URLs
   with a host and no user info.
 * **Redirects are followed manually**, at most `max-redirects` (5) times.
-* **One deadline (`APP_INGEST_TIMEOUT_SECONDS`, default 10 s) covers the whole request:** connecting, the
+* **One deadline (`APP_INGEST_TIMEOUT_SECONDS`, default 30 s) covers the whole request:** connecting, the
   headers and the body. A slow server cannot hang a batch.
 * **Extra headers (the GitHub token) go only to the host they were meant for.** They are dropped if a
   redirect leads to another host.
@@ -169,7 +169,7 @@ ingest-static, so start ingest-static first (the compose file already does).
 
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |
-| `APP_INGEST_TIMEOUT_SECONDS` | `10` | Deadline per request (connect, headers and body) |
+| `APP_INGEST_TIMEOUT_SECONDS` (`INGEST_TIMEOUT_SECONDS` in `.env`) | `30` | Deadline per request (connect, headers and body). 10 s was too short for the 1 MB ESG PDF from enqa.eu |
 | `APP_INGEST_MAX_BATCH_SIZE` | `50` | Most sources per request |
 | `APP_INGEST_MAX_SIZE_MB` | `20` | Size limit, enforced from S2-T4 |
 | `APP_CHUNK_SIZE`, `APP_CHUNK_OVERLAP`, `APP_CHUNK_MIN_TOKENS` | `800`, `100`, `50` | Same as ingest-static |
