@@ -1,0 +1,187 @@
+{
+  "info": {
+    "name": "EduPulse - Internet ingestion (S2-T1)",
+    "description": "Requests for ingest-dynamic through the API gateway: web pages, remote PDFs and GitHub repository docs, with boilerplate removed.\n\nStart the stack first: `docker compose up -d pgvector eureka-server api-gateway ingest-static ingest-dynamic` (ingest-static creates the vector_store table). Right after startup the gateway answers 404 for about 30 s, until ingest-dynamic has registered in Eureka.\n\nThe batch calls fetch real Internet pages, so the machine needs Internet access. See docs/dynamic-ingestion.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "dynamicUrl",
+      "value": "http://localhost:8080/ingest-dynamic"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{dynamicUrl}}/actuator/health",
+        "description": "Is ingest-dynamic up and reachable through the gateway? A 404 means it has not registered in Eureka yet."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('service is UP', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().status).to.eql('UP');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ingest batch: web page, 404, remote PDF, GitHub docs",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{dynamicUrl}}/ingest/sources",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sources\": [\n    { \"url\": \"https://www.enqa.eu/esg-standards-and-guidelines-for-quality-assurance-in-the-european-higher-education-area/\" },\n    { \"url\": \"https://www.enqa.eu/this-page-does-not-exist-404/\" },\n    { \"url\": \"https://www.enqa.eu/wp-content/uploads/2015/11/ESG_2015.pdf\", \"category\": \"accreditation_standard\" },\n    { \"url\": \"https://github.com/mkdocs/mkdocs\", \"type\": \"GITHUB_DOCS\", \"path\": \"docs/about\" }\n  ]\n}"
+        },
+        "description": "The acceptance batch: a web page, a page that returns 404, a remote PDF and one repository's docs. The 404 is reported as FAILED (and logged) and the rest of the batch is ingested. Running it again gives UNCHANGED for everything that did not change."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const r = pm.response.json();",
+              "pm.test('report returned', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(r).to.include.keys('ingested', 'unchanged', 'updated', 'failed', 'files');",
+              "});",
+              "pm.test('only the 404 page failed', () => {",
+              "    const failed = r.files.filter(f => f.status === 'FAILED');",
+              "    pm.expect(failed.map(f => f.path)).to.eql(['https://www.enqa.eu/this-page-does-not-exist-404/']);",
+              "    pm.expect(failed[0].message).to.eql('HTTP 404');",
+              "});",
+              "pm.test('web page, PDF and repository docs are stored', () => {",
+              "    const ok = r.files.filter(f => f.status !== 'FAILED').map(f => f.path);",
+              "    pm.expect(ok.some(p => p.includes('esg-standards'))).to.be.true;",
+              "    pm.expect(ok.some(p => p.endsWith('ESG_2015.pdf'))).to.be.true;",
+              "    pm.expect(ok.some(p => p.startsWith('https://github.com/mkdocs/mkdocs/blob/'))).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ingest one web page",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{dynamicUrl}}/ingest/sources",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sources\": [\n    { \"url\": \"https://en.wikipedia.org/wiki/Bologna_Process\", \"type\": \"WEB_PAGE\", \"tenant\": \"_shared\", \"category\": \"external_regulation\" }\n  ]\n}"
+        },
+        "description": "One page with an explicit type, tenant and category. Look at the stored chunks: no menu, footer or cookie notice, and source_url and fetch_date in the metadata."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('page accepted', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().files[0].status).to.be.oneOf(['INGESTED', 'UNCHANGED', 'UPDATED']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Error cases",
+      "description": "Expected failures and rejections.",
+      "item": [
+        {
+          "name": "Plain http URL is refused (FAILED in the report)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{dynamicUrl}}/ingest/sources",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"sources\": [ { \"url\": \"http://example.org/\" } ] }"
+            },
+            "description": "SafeFetcher only fetches https. Nothing is requested."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('reported as failed', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const f = pm.response.json().files[0];",
+                  "    pm.expect(f.status).to.eql('FAILED');",
+                  "    pm.expect(f.message).to.eql('Only https URLs are fetched');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown category (FAILED in the report)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{dynamicUrl}}/ingest/sources",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"sources\": [ { \"url\": \"https://example.org/\", \"category\": \"recipes\" } ] }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('reported as failed', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().files[0].message).to.include(\"Unknown category 'recipes'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Empty batch (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{dynamicUrl}}/ingest/sources",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"sources\": [] }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected with 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

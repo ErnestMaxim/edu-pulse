@@ -191,7 +191,10 @@ regulation with running headers, and corrupt and non-PDF files.
 
 ## Tests
 
-`mvn -pl ingest-static -am test`
+`mvn -pl ingest-core,ingest-static -am test`
+
+The reading, chunking and storage classes live in the `ingest-core` module, which `ingest-dynamic` also uses
+for remote PDFs and web pages ([dynamic-ingestion.md](dynamic-ingestion.md)). Their tests live there too.
 
 * `IngestionServiceTest`:
   * the sample regulation gives exactly 12 chunks with complete metadata;

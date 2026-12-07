@@ -1,5 +1,8 @@
 package ingeststatic.source;
 
+import ingestcore.source.DocCategory;
+import ingestcore.source.InvalidDocumentException;
+
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.Locale;

@@ -6,6 +6,7 @@ WORKDIR /src
 COPY pom.xml .
 COPY eureka-server/pom.xml eureka-server/
 COPY api-gateway/pom.xml api-gateway/
+COPY ingest-core/pom.xml ingest-core/
 COPY ingest-static/pom.xml ingest-static/
 COPY ingest-dynamic/pom.xml ingest-dynamic/
 COPY retrieval-pre/pom.xml retrieval-pre/

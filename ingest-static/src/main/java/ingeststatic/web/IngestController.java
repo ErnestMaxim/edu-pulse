@@ -1,10 +1,11 @@
 package ingeststatic.web;
 
-import ingeststatic.ingest.IngestResult;
+import ingestcore.ingest.IngestResult;
+import ingestcore.source.InvalidDocumentException;
+import ingestcore.store.ChunkStore.ManifestEntry;
 import ingeststatic.ingest.IngestionService;
 import ingeststatic.ingest.IngestionService.IngestionInProgressException;
-import ingeststatic.source.InvalidDocumentException;
-import ingeststatic.store.ChunkStore.ManifestEntry;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
