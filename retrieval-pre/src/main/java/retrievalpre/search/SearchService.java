@@ -26,6 +26,8 @@ public class SearchService {
 
     private static final int MAX_LIMIT = 100;
     private static final Pattern LIMIT = Pattern.compile("[1-9][0-9]{0,2}");
+    // At most nine digits, so the value always fits in an int (same rule as integer filter values).
+    private static final Pattern VERSION = Pattern.compile("[1-9][0-9]{0,8}");
 
     private final VectorStore vectorStore;
     private final QueryNormalizer normalizer;
@@ -54,9 +56,19 @@ public class SearchService {
      * @param limit most chunks to return, 1 to 100; null means the configured top-k
      */
     public SearchResponse search(String question, String tenant, List<String> filters, String limit) {
+        return search(question, tenant, filters, limit, null);
+    }
+
+    /**
+     * @param version which version of each document to search, from 1; null means the latest (S2-T2), unless the
+     *                filter itself names {@code version} or {@code is_latest}
+     */
+    public SearchResponse search(String question, String tenant, List<String> filters, String limit,
+                                 String version) {
         // All are checked before anything is sent to the model or the database.
         String scope = tenant(tenant);
         int size = limit(limit);
+        Integer wantedVersion = version(version);
         Optional<MetadataFilter> filter = parser.parse(filters);
         NormalizedQuery query = normalizer.normalize(question);
 
@@ -64,7 +76,7 @@ public class SearchService {
                 .query(query.normalized())
                 .topK(size)
                 .similarityThreshold(similarityThreshold)
-                .filterExpression(FilterExpressions.scoped(scope, filter))
+                .filterExpression(FilterExpressions.scoped(scope, filter, wantedVersion))
                 .build();
         List<Document> found;
         try {
@@ -75,12 +87,23 @@ public class SearchService {
         }
 
         String shownFilter = filter.map(MetadataFilter::describe).orElse(null);
-        log.info("Search done: tenant={} filter={} results={}", scope,
+        String versions = FilterExpressions.describeVersions(filter, wantedVersion);
+        log.info("Search done: tenant={} versions={} filter={} results={}", scope, versions,
                 shownFilter == null ? "none" : "\"" + QueryNormalizer.forLog(shownFilter) + "\"", found.size());
         List<SearchResponse.Hit> hits = found.stream()
                 .map(d -> new SearchResponse.Hit(d.getId(), d.getScore(), d.getText(), d.getMetadata()))
                 .toList();
-        return new SearchResponse(query.original(), query.normalized(), scope, shownFilter, hits);
+        return new SearchResponse(query.original(), query.normalized(), scope, shownFilter, versions, hits);
+    }
+
+    private static Integer version(String version) {
+        if (version == null) {
+            return null;
+        }
+        if (!VERSION.matcher(version).matches()) {
+            throw new InvalidFilterException("Parameter 'version' must be a whole number from 1 up");
+        }
+        return Integer.valueOf(version);
     }
 
     private int limit(String limit) {

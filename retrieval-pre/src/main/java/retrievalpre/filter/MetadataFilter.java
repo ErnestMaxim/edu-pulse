@@ -16,6 +16,12 @@ public record MetadataFilter(List<List<FilterCondition>> clauses) {
         }
     }
 
+    /** True if any condition, in any clause, is on one of {@code fields}. */
+    public boolean mentionsAny(FilterField... fields) {
+        List<FilterField> wanted = List.of(fields);
+        return clauses.stream().flatMap(List::stream).anyMatch(c -> wanted.contains(c.field()));
+    }
+
     public String describe() {
         return clauses.stream()
                 .map(clause -> {

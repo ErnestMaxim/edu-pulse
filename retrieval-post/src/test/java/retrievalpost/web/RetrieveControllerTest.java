@@ -31,7 +31,7 @@ class RetrieveControllerTest {
             .mapToObj(i -> new Reranker.Score(i, i))
             .toList();
 
-    private static final CandidateSource FOUR = (params, limit) -> new Candidates("q", "q", "_shared", null,
+    private static final CandidateSource FOUR = (params, limit) -> new Candidates("q", "q", "_shared", null, "latest",
             IntStream.range(0, 4)
                     .mapToObj(i -> new Candidates.Hit("id" + i, 1.0 - i * 0.1, "text" + i, Map.of()))
                     .toList());
@@ -93,6 +93,20 @@ class RetrieveControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reranked").value(false))
                 .andExpect(jsonPath("$.results[0].id").value("id0"));
+    }
+
+    @Test
+    void passesTheVersionOnToTheSearch() throws Exception {
+        CandidateSource source = (params, limit) -> {
+            assertThat(params).containsOnlyKeys("q", "version");
+            assertThat(params.get("version")).containsExactly("1");
+            Candidates all = FOUR.search(params, limit);
+            return new Candidates(all.original(), all.normalized(), all.tenant(), null, "version 1", all.results());
+        };
+
+        mvc(source, REVERSE).perform(get("/retrieve").param("q", "q").param("version", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versions").value("version 1"));
     }
 
     @Test

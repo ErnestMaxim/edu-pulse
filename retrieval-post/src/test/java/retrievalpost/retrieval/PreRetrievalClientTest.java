@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PreRetrievalClientTest {
 
     private static final String OK = "{\"original\":\"q\",\"normalized\":\"q\",\"tenant\":\"upt\",\"filter\":null,"
-            + "\"results\":[{\"id\":\"1\",\"score\":0.8,\"text\":\"t\",\"metadata\":{\"page\":3}}]}";
+            + "\"versions\":\"latest\",\"results\":[{\"id\":\"1\",\"score\":0.8,\"text\":\"t\",\"metadata\":{\"page\":3}}]}";
 
     private HttpServer server;
     private volatile int status = 200;
@@ -59,6 +59,7 @@ class PreRetrievalClientTest {
         assertThat(URLDecoder.decode(query, StandardCharsets.UTF_8))
                 .isEqualTo("q=A+B & {C}&filter=source:eq:a\\|b|page:lte:3&limit=20");
         assertThat(query).contains("A%2BB", "%26");
+        assertThat(found.versions()).isEqualTo("latest");
         assertThat(found.results()).singleElement().satisfies(hit -> {
             assertThat(hit.score()).isEqualTo(0.8);
             assertThat(hit.metadata()).containsEntry("page", 3);

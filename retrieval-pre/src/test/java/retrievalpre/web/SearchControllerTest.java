@@ -124,6 +124,39 @@ class SearchControllerTest {
     }
 
     @Test
+    void searchesTheLatestVersionByDefault() throws Exception {
+        mvc.perform(get("/search").param("q", "exams"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versions").value("latest"));
+
+        assertThat(sentRequest().getFilterExpression())
+                .isEqualTo(FilterExpressions.scoped("_shared", Optional.empty(), null));
+    }
+
+    @Test
+    void versionParameterSearchesThatVersionInstead() throws Exception {
+        mvc.perform(get("/search").param("q", "exams").param("tenant", "upt").param("version", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versions").value("version 1"));
+
+        assertThat(sentRequest().getFilterExpression())
+                .isEqualTo(FilterExpressions.scoped("upt", Optional.empty(), 1));
+    }
+
+    @Test
+    void rejectsAnInvalidOrRepeatedVersion() throws Exception {
+        for (String version : List.of("0", "-1", "one", "", "1.5", "1234567890")) {
+            mvc.perform(get("/search").param("q", "exams").param("version", version))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(containsString("'version'")));
+        }
+        mvc.perform(get("/search").param("q", "exams").param("version", "1").param("version", "2"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(store);
+    }
+
+    @Test
     void answers503WhenTheStoreFails() throws Exception {
         when(store.similaritySearch(any(SearchRequest.class))).thenThrow(new IllegalStateException("down"));
 

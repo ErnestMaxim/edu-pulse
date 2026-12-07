@@ -22,15 +22,16 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * {@code GET /retrieve?q=...&tenant=...&filter=...&rerank=true} (S4-T1): search for top-N, rerank, return top-k.
- * Through the gateway: {@code /retrieval-post/retrieve}.
+ * {@code GET /retrieve?q=...&tenant=...&filter=...&version=N&rerank=true} (S4-T1): search for top-N, rerank,
+ * return top-k. Through the gateway: {@code /retrieval-post/retrieve}. {@code version} is passed to retrieval-pre
+ * unchanged; without it only the latest version of each document is searched (S2-T2).
  */
 @RestController
 public class RetrieveController {
 
     private static final Logger log = LoggerFactory.getLogger(RetrieveController.class);
 
-    private static final Set<String> PARAMETERS = Set.of("q", "tenant", "filter", "rerank");
+    private static final Set<String> PARAMETERS = Set.of("q", "tenant", "filter", "version", "rerank");
 
     private final CandidateSource source;
     private final RerankService rerankService;
@@ -55,7 +56,7 @@ public class RetrieveController {
         MultiValueMap<String, String> forward = new LinkedMultiValueMap<>();
         for (var entry : params.entrySet()) {
             if (!PARAMETERS.contains(entry.getKey())) {
-                return badRequest("Unknown parameter. Use q, tenant, filter and rerank");
+                return badRequest("Unknown parameter. Use q, tenant, filter, version and rerank");
             }
             if (!entry.getKey().equals("rerank")) {
                 forward.put(entry.getKey(), entry.getValue());
@@ -74,7 +75,7 @@ public class RetrieveController {
                         r.item().score(), r.score(), r.originalIndex() + 1))
                 .toList();
         return ResponseEntity.ok(new RetrieveResponse(found.original(), found.normalized(), found.tenant(),
-                found.filter(), outcome.reranked(), model, outcome.fallbackReason(), found.results().size(),
+                found.filter(), found.versions(), outcome.reranked(), model, outcome.fallbackReason(), found.results().size(),
                 outcome.millis(), results));
     }
 

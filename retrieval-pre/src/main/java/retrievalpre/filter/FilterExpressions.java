@@ -17,13 +17,52 @@ public final class FilterExpressions {
     private FilterExpressions() {
     }
 
-    /** The tenant's own and the shared documents, narrowed by the caller's filter if there is one. */
+    /**
+     * Which versions of each document a search sees (S2-T2).
+     *
+     * @param version the explicit {@code version} parameter, or null
+     * @return {@code version == N} when a version is asked for; nothing when the caller's own filter already
+     *         names {@code version} or {@code is_latest}; otherwise {@code is_latest == true}, the default
+     */
+    public static Optional<Filter.Expression> versionScope(Optional<MetadataFilter> filter, Integer version) {
+        if (version != null) {
+            return Optional.of(new Filter.Expression(Filter.ExpressionType.EQ,
+                    new Filter.Key(FilterField.VERSION.key()), new Filter.Value(version)));
+        }
+        if (filter.isPresent() && filter.get().mentionsAny(FilterField.VERSION, FilterField.IS_LATEST)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Filter.Expression(Filter.ExpressionType.EQ,
+                new Filter.Key(FilterField.IS_LATEST.key()), new Filter.Value(true)));
+    }
+
+    /** Readable form of {@link #versionScope} for responses and logs. */
+    public static String describeVersions(Optional<MetadataFilter> filter, Integer version) {
+        if (version != null) {
+            return "version " + version;
+        }
+        return versionScope(filter, version).isPresent() ? "latest" : "as filtered";
+    }
+
+    /** The latest version of the tenant's own and the shared documents, narrowed by the caller's filter. */
     public static Filter.Expression scoped(String tenantId, Optional<MetadataFilter> filter) {
+        return scoped(tenantId, filter, null);
+    }
+
+    /**
+     * The tenant's own and the shared documents, limited to the versions of {@link #versionScope} and narrowed by
+     * the caller's filter if there is one.
+     */
+    public static Filter.Expression scoped(String tenantId, Optional<MetadataFilter> filter, Integer version) {
         List<Object> tenants = SHARED_TENANT.equals(tenantId)
                 ? List.of(SHARED_TENANT)
                 : List.of(tenantId, SHARED_TENANT);
         Filter.Expression result = new Filter.Expression(Filter.ExpressionType.IN,
                 new Filter.Key(TENANT_KEY), new Filter.Value(tenants));
+        Optional<Filter.Expression> versions = versionScope(filter, version);
+        if (versions.isPresent()) {
+            result = new Filter.Expression(Filter.ExpressionType.AND, result, versions.get());
+        }
         if (filter.isPresent()) {
             for (List<FilterCondition> clause : filter.get().clauses()) {
                 result = new Filter.Expression(Filter.ExpressionType.AND, result, anyOf(clause));

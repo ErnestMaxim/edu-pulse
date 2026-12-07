@@ -61,7 +61,7 @@ class SearchFilterIntegrationTest {
 
     private static Document chunk(String name, String tenant, String language, int page, String source) {
         return new Document("text of " + name, Map.of("name", name, "tenant_id", tenant, "language", language,
-                "page", page, "source", source));
+                "page", page, "source", source, "is_latest", true));
     }
 
     private List<Object> names(String tenant, String... filters) {
