@@ -9,6 +9,7 @@ gateway the path is `/retrieval-pre/search`.
 | `tenant` | no | Searches this tenant's documents and the shared ones. Without it, only `_shared` |
 | `filter` | no | One or more conditions, see below. Absent or blank means no filter |
 | `limit` | no | Most chunks to return, 1 to 100. Default `app.retrieval.top-k`. The reranker uses it ([reranker.md](reranker.md)) |
+| `version` | no | Search this version of each document instead of the latest, 1 and up ([Versions](#versions-s2-t2)) |
 
 Any other parameter gets `400`, so a typo such as `filters=` cannot turn into an unfiltered search.
 
@@ -39,9 +40,26 @@ inside a value, put a backslash before it. A comma only needs it with `in`.
 | `language` | choice | `eq ne in` | `ro`, `en` |
 | `version` | integer | `eq ne in gt gte lt lte` | 1 and up |
 | `page` | integer | `eq ne in gt gte lt lte` | 1 and up |
-| `is_latest` | boolean | `eq ne` | `true`, `false`. No chunk has this field until S2-T2, so it matches nothing yet |
+| `is_latest` | boolean | `eq ne` | `true`, `false` |
 
 A condition on a field that a chunk does not have never matches, including with `ne`.
+
+## Versions (S2-T2)
+
+Remote sources keep their old versions ([dynamic-ingestion.md](dynamic-ingestion.md#versioning-s2-t2)). Which
+versions a search sees is added by the server next to the tenant scope:
+
+| Request | Version condition added | `versions` in the response |
+| :--- | :--- | :--- |
+| no `version`, filter does not name `version` or `is_latest` | `is_latest == true` | `latest` |
+| `version=N` | `version == N` (replaces the default) | `version N` |
+| no `version`, filter names `version` or `is_latest` (anywhere, also inside an OR) | none: the filter decides | `as filtered` |
+
+So `version=1` and `filter=version:eq:1` return the same chunks, and `filter=is_latest:eq:false` returns only
+the older versions. `version` must be a whole number from 1 up and may be given once; otherwise `400`. Static
+documents have only one stored version, always `is_latest=true`.
+
+retrieval-post's `/retrieve` accepts `version` too and passes it on unchanged.
 
 `tenant_id` cannot be filtered on. The server adds the tenant scope itself and ANDs the filter to it, with
 OR groups in parentheses, so a filter can only narrow the result.

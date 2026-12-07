@@ -45,6 +45,13 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Test only: the S2-T2 shared versioning test writes with ingest-core's store and reads with /search. -->
+        <dependency>
+            <groupId>com.example.rag</groupId>
+            <artifactId>ingest-core</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

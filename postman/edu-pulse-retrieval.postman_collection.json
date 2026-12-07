@@ -269,6 +269,189 @@
       ]
     },
     {
+      "name": "Versions (S2-T2)",
+      "description": "Remote sources keep old versions. Ingest a page, change it, ingest it again (edu-pulse-dynamic collection), then compare these requests. See docs/metadata-filtering.md#versions-s2-t2.",
+      "item": [
+        {
+          "name": "Default - latest version only",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&tenant={{tenant}}",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "tenant",
+                  "value": "{{tenant}}"
+                }
+              ]
+            },
+            "description": "Without version, only chunks with is_latest=true are searched."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, latest versions only', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.versions).to.eql('latest');",
+                  "    body.results.forEach(r => pm.expect(r.metadata.is_latest).to.eql(true));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "version=1 - the first version",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&tenant={{tenant}}&version=1",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "tenant",
+                  "value": "{{tenant}}"
+                },
+                {
+                  "key": "version",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Version 1 of every document, latest or not. Add filter=doc_id:eq:<url> to look at one document."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, only version 1', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.versions).to.eql('version 1');",
+                  "    body.results.forEach(r => pm.expect(r.metadata.version).to.eql(1));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "is_latest:eq:false - older versions only",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&tenant={{tenant}}&filter=is_latest:eq:false",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "tenant",
+                  "value": "{{tenant}}"
+                },
+                {
+                  "key": "filter",
+                  "value": "is_latest:eq:false"
+                }
+              ]
+            },
+            "description": "A filter on is_latest or version turns the latest default off."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, only kept older versions', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.versions).to.eql('as filtered');",
+                  "    body.results.forEach(r => {",
+                  "        pm.expect(r.metadata.is_latest).to.eql(false);",
+                  "        pm.expect(r.metadata).to.have.property('valid_to');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid version (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&version=0",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "version",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "version must be a whole number from 1 up."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 naming the version parameter', () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().detail).to.include(\"'version'\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Error cases",
       "item": [
         {

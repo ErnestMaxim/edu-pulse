@@ -21,14 +21,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * {@code GET /search?q=...&tenant=...&filter=field:operator:value} (S3-T1). Through the gateway:
- * {@code /retrieval-pre/search}.
+ * {@code GET /search?q=...&tenant=...&filter=field:operator:value&version=N} (S3-T1, S2-T2). Through the gateway:
+ * {@code /retrieval-pre/search}. Without {@code version} only the latest version of each document is searched.
  */
 @RestController
 public class SearchController {
 
     private static final Logger log = LoggerFactory.getLogger(SearchController.class);
-    private static final Set<String> PARAMETERS = Set.of("q", "tenant", "filter", "limit");
+    private static final Set<String> PARAMETERS = Set.of("q", "tenant", "filter", "limit", "version");
 
     private final SearchService search;
     private final MetadataFilterParser parser;
@@ -46,11 +46,11 @@ public class SearchController {
             if (!PARAMETERS.contains(name)) {
                 String shown = name.length() <= 40 ? name : name.substring(0, 40) + "...";
                 throw new InvalidFilterException("Unknown parameter '" + shown
-                        + "'. Use q, tenant, filter and limit");
+                        + "'. Use q, tenant, filter, limit and version");
             }
         }
         return search.search(single(params, "q"), single(params, "tenant"), params.get("filter"),
-                single(params, "limit"));
+                single(params, "limit"), single(params, "version"));
     }
 
     private static String single(MultiValueMap<String, String> params, String name) {

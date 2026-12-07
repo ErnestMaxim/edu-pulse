@@ -75,7 +75,7 @@ OpenAI embedding models. 800 tokens is roughly 3,000 characters of English text.
 | Field | Example | Meaning |
 | :--- | :--- | :--- |
 | `doc_id` | `upt/internal_policy/regulament-examene.pdf` | Normalized relative path (forward slashes, NFC, lower case). Stable when the content changes |
-| `version` | `1` | Document version: 1, then +1 each time the file is replaced by the update process |
+| `version` | `1` | Document version: 1, then +1 each time the file is replaced by the update process (only the latest is stored for static files) |
 | `source` | `Regulament-Examene.pdf` | File name as in the folder |
 | `page` | `12` | Page where the chunk's text starts (1-based) |
 | `page_end` | `13` | Page where it ends |
@@ -88,6 +88,11 @@ OpenAI embedding models. 800 tokens is roughly 3,000 characters of English text.
 | `language` | `ro` / `en` | Heuristic: diacritics and function words |
 | `embedding_model` | `text-embedding-3-small` | Model that produced the embedding |
 | `ingested_at` | `2026-11-28T10:00:00Z` | When the document was stored |
+| `is_latest` | `true` | Always `true` for static files, which are replaced. Remote sources keep older versions with `false` (S2-T2, [dynamic-ingestion.md](dynamic-ingestion.md#versioning-s2-t2)) |
+| `valid_from` | `2026-11-28T10:00:00Z` | When this version became the current one |
+
+Retrieval searches only `is_latest=true` chunks unless a version is asked for. Chunks stored before S2-T2 are
+given `is_latest=true` and `valid_from = ingested_at` when the service starts.
 
 Chunk ids are `UUID.nameUUIDFromBytes(doc_id | checksum | chunk_index)`: the same content always produces the
 same ids. A changed file produces new ids.
@@ -135,7 +140,8 @@ same ids. A changed file produces new ids.
 
 ## Update process
 
-Static files are **replaced**, not versioned side by side (keeping old versions is S2-T2, for dynamic sources).
+Static files are **replaced**, not versioned side by side. Remote sources keep their old versions instead
+(S2-T2, [dynamic-ingestion.md](dynamic-ingestion.md#versioning-s2-t2)).
 For each file, the service compares the SHA-256 of the file with the `checksum` on the document's stored chunks:
 
 | Stored chunks | Checksum | What happens | Log line |

@@ -155,12 +155,58 @@ How the existing fields are filled for remote sources:
 | `checksum` | SHA-256 of the file for a PDF. For web pages and Markdown, SHA-256 of the extracted title and text, so a page whose layout changes but whose content does not (ads, tokens, "rendered at" times) is not embedded again |
 | `tenant_id`, `doc_category` | From the request |
 
-**Storage until S2-T2:**
-* Same checksum: nothing is written (`UNCHANGED`).
-* Changed content: the old chunks are replaced in one transaction and the version goes up by one
-  (`UPDATED`), as in S1-T2.
+## Versioning (S2-T2)
 
-S2-T2 changes this for dynamic sources so that old versions are kept.
+Remote sources are **versioned**; static files are **replaced** (S1-T2). When a remote source changes, the old
+chunks stay in the table and retrieval returns only the latest version unless a version is asked for.
+
+| Stored (latest) | Checksum | What happens | `status` / message |
+| :--- | :--- | :--- | :--- |
+| none | – | Stored as version 1 | `INGESTED` |
+| present | equal | Nothing embedded or written; no new version | `UNCHANGED` |
+| present | different | Stored as version v+1; version v kept with `is_latest=false` | `UPDATED`, "Added version v+1; version v kept as not latest" |
+| any | – | Any step fails | `FAILED`, "...; previous version v kept (n chunks)", still latest |
+
+The checksum is compared with the **latest** version only, so content that changes back to an earlier text
+(v1, v2, then v1 again) becomes v3.
+
+Each chunk carries:
+
+| Field | Meaning |
+| :--- | :--- |
+| `version` | 1, then +1 for each change |
+| `is_latest` | `true` on the current version, `false` on kept older ones |
+| `valid_from` | When this version became the current one (ISO-8601 UTC) |
+| `valid_to` | Only on older versions: when the next version took over |
+
+The write runs in **one transaction** (`ChunkStore.addVersion`), after the embeddings were computed outside it:
+
+1. `pg_advisory_xact_lock(hashtext(doc_id))` serializes writers of the same document; the latest checksum is read
+   again, and if another writer changed it the update fails and nothing is written.
+2. `UPDATE` the current chunks: `is_latest=false`, `valid_to=now`.
+3. Batch `INSERT` the new chunks with `is_latest=true`, `valid_from=now`.
+4. Upsert the `ingest_manifest` row (it always describes the latest version).
+
+A failed insert (for example a vector of the wrong size) rolls back step 2 too, so the old version is still
+`is_latest=true`. Readers see either the old version or the new one as latest, never both or neither.
+
+Chunk ids for remote sources are `UUID.nameUUIDFromBytes(doc_id | v<version> | checksum | chunk_index)`. The
+version is part of the id because old rows stay: without it, content that changes back would reuse the ids of the
+kept v1 rows.
+
+Chunks stored before S2-T2 have no `is_latest`. On start-up `PgChunkStore` gives them `is_latest=true` and
+`valid_from = ingested_at` (an idempotent `UPDATE` of rows without the field), so they stay visible.
+
+### Querying versions
+
+`/search` (retrieval-pre) and `/retrieve` (retrieval-post) search only `is_latest=true` by default. See
+[metadata-filtering.md](metadata-filtering.md#versions-s2-t2):
+
+```
+GET /retrieval-pre/search?q=exams                      latest version of every document
+GET /retrieval-pre/search?q=exams&version=1            version 1 of every document
+GET /retrieval-pre/search?q=exams&version=1&filter=doc_id:eq:https://example.org/rules
+```
 
 Remote documents share `vector_store` and `ingest_manifest` with static ones. The table is created by
 ingest-static, so start ingest-static first (the compose file already does).
