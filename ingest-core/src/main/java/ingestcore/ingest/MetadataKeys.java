@@ -20,8 +20,19 @@ public final class MetadataKeys {
     public static final String EMBEDDING_MODEL = "embedding_model";
     public static final String INGESTED_AT = "ingested_at";
 
+    /** Remote sources only (S2-T1): the URL the content came from. */
+    public static final String SOURCE_URL = "source_url";
+    /** Remote sources only (S2-T1): when the content was downloaded, ISO-8601 UTC. */
+    public static final String FETCH_DATE = "fetch_date";
+
+    /** Fields on every chunk. */
     public static final List<String> ALL = List.of(DOC_ID, VERSION, SOURCE, PAGE, PAGE_END, CHUNK_INDEX, CHECKSUM,
             TENANT_ID, DOC_CATEGORY, TITLE, SECTION_PATH, LANGUAGE, EMBEDDING_MODEL, INGESTED_AT);
+
+    /** Fields on every chunk of a remote source: {@link #ALL} plus where and when it was fetched. */
+    public static final List<String> REMOTE = List.of(DOC_ID, VERSION, SOURCE, PAGE, PAGE_END, CHUNK_INDEX,
+            CHECKSUM, TENANT_ID, DOC_CATEGORY, TITLE, SECTION_PATH, LANGUAGE, EMBEDDING_MODEL, INGESTED_AT,
+            SOURCE_URL, FETCH_DATE);
 
     private MetadataKeys() {
     }

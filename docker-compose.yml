@@ -167,6 +167,8 @@ services:
       APP_INGEST_ALLOWED_DOMAINS: "${INGEST_ALLOWED_DOMAINS:-}"
       APP_INGEST_MAX_SIZE_MB: "${INGEST_MAX_SIZE_MB:-20}"
       APP_INGEST_BLOCK_PRIVATE_NETWORKS: "true"
+      # Optional: raises the GitHub API limit for GITHUB_DOCS sources (60 -> 5000 requests per hour).
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
     volumes:
       - ./resources:/data/resources:ro
     depends_on:

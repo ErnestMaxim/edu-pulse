@@ -55,12 +55,25 @@ app:
     # HMAC secret used to verify vendor notifications. Never commit a real value.
     secret: ${APP_WEBHOOK_SECRET:}
   ingest:
-    # Comma-separated allowlist, for example docs.example.com,github.com
+    # Comma-separated allowlist, for example docs.example.com,github.com (enforced from S2-T4)
     allowed-domains: ${APP_INGEST_ALLOWED_DOMAINS:}
     max-size-mb: ${APP_INGEST_MAX_SIZE_MB:20}
-    timeout-seconds: 10
+    # One deadline per request: connect, headers and body.
+    timeout-seconds: ${APP_INGEST_TIMEOUT_SECONDS:10}
     https-only: true
+    max-redirects: 5
+    max-batch-size: ${APP_INGEST_MAX_BATCH_SIZE:50}
+    user-agent: edu-pulse-ingest/1.0
     block-private-networks: ${APP_INGEST_BLOCK_PRIVATE_NETWORKS:true}
+  chunk:
+    # Same settings as ingest-static, so web pages and PDFs are chunked alike. Sizes are in tokens (cl100k_base).
+    size: ${APP_CHUNK_SIZE:800}
+    overlap: ${APP_CHUNK_OVERLAP:100}
+    min-tokens: ${APP_CHUNK_MIN_TOKENS:50}
+  github:
+    # Optional. Raises the GitHub API limit from 60 to 5000 requests per hour. Never commit a real value.
+    token: ${GITHUB_TOKEN:}
+    max-files: ${APP_GITHUB_MAX_FILES:200}
   versioning:
     keep-old-versions: true
     # Retrieval defaults to is_latest=true unless a version is requested.
