@@ -17,6 +17,7 @@ import retrievalpost.retrieval.CandidateSource;
 import retrievalpost.retrieval.Candidates;
 import retrievalpost.retrieval.SearchRejectedException;
 import retrievalpost.retrieval.SearchUnavailableException;
+import retrievalpost.stitch.StitchService;
 
 import java.util.List;
 import java.util.Set;
@@ -35,13 +36,16 @@ public class RetrieveController {
 
     private final CandidateSource source;
     private final RerankService rerankService;
+    private final StitchService stitchService;
     private final int topN;
     private final boolean enabled;
     private final String model;
 
-    public RetrieveController(CandidateSource source, RerankService rerankService, RetrieveSettings settings) {
+    public RetrieveController(CandidateSource source, RerankService rerankService, StitchService stitchService,
+                              RetrieveSettings settings) {
         this.source = source;
         this.rerankService = rerankService;
+        this.stitchService = stitchService;
         this.topN = settings.topN();
         this.enabled = settings.enabled();
         this.model = settings.model();
@@ -76,7 +80,8 @@ public class RetrieveController {
                 .toList();
         return ResponseEntity.ok(new RetrieveResponse(found.original(), found.normalized(), found.tenant(),
                 found.filter(), found.versions(), outcome.reranked(), model, outcome.fallbackReason(), found.results().size(),
-                outcome.millis(), results));
+                outcome.millis(), results,
+                stitchService.stitch(outcome.results().stream().map(RerankService.Ranked::item).toList())));
     }
 
     private static ResponseEntity<Object> badRequest(String detail) {

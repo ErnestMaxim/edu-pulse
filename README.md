@@ -166,3 +166,6 @@ fallback behaviour and measurements are in [docs/reranker.md](docs/reranker.md).
 Invoke-RestMethod "http://localhost:8080/retrieval-post/retrieve?q=data%20protection"
 java scripts/RerankEval.java   # compares with and without reranking on eval/mini-golden.json
 ```
+
+The reranked results are then stitched with their neighbor chunks within a token budget (S4-T2), see
+[docs/stitching.md](docs/stitching.md).
