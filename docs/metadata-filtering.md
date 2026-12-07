@@ -8,6 +8,7 @@ gateway the path is `/retrieval-pre/search`.
 | `q` | yes | The question. It is normalized first ([query-normalization.md](query-normalization.md)) |
 | `tenant` | no | Searches this tenant's documents and the shared ones. Without it, only `_shared` |
 | `filter` | no | One or more conditions, see below. Absent or blank means no filter |
+| `limit` | no | Most chunks to return, 1 to 100. Default `app.retrieval.top-k`. The reranker uses it ([reranker.md](reranker.md)) |
 
 Any other parameter gets `400`, so a typo such as `filters=` cannot turn into an unfiltered search.
 

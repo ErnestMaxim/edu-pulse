@@ -107,6 +107,23 @@ class SearchControllerTest {
     }
 
     @Test
+    void limitReplacesTheConfiguredTopK() throws Exception {
+        mvc.perform(get("/search").param("q", "exams").param("limit", "20")).andExpect(status().isOk());
+
+        assertThat(sentRequest().getTopK()).isEqualTo(20);
+    }
+
+    @Test
+    void rejectsALimitOutOfRange() throws Exception {
+        for (String limit : List.of("0", "101", "ten", "")) {
+            mvc.perform(get("/search").param("q", "exams").param("limit", limit))
+                    .andExpect(status().isBadRequest());
+        }
+
+        verifyNoInteractions(store);
+    }
+
+    @Test
     void answers503WhenTheStoreFails() throws Exception {
         when(store.similaritySearch(any(SearchRequest.class))).thenThrow(new IllegalStateException("down"));
 

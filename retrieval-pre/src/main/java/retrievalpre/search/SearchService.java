@@ -24,6 +24,9 @@ public class SearchService {
     // Same rule as the tenant folder names accepted by ingest-static.
     private static final Pattern TENANT = Pattern.compile("_shared|[a-z0-9][a-z0-9_-]{0,62}");
 
+    private static final int MAX_LIMIT = 100;
+    private static final Pattern LIMIT = Pattern.compile("[1-9][0-9]{0,2}");
+
     private final VectorStore vectorStore;
     private final QueryNormalizer normalizer;
     private final MetadataFilterParser parser;
@@ -44,14 +47,22 @@ public class SearchService {
      * @param filters values of the {@code filter} parameters; null or blank means no filter
      */
     public SearchResponse search(String question, String tenant, List<String> filters) {
-        // Both are checked before anything is sent to the model or the database.
+        return search(question, tenant, filters, null);
+    }
+
+    /**
+     * @param limit most chunks to return, 1 to 100; null means the configured top-k
+     */
+    public SearchResponse search(String question, String tenant, List<String> filters, String limit) {
+        // All are checked before anything is sent to the model or the database.
         String scope = tenant(tenant);
+        int size = limit(limit);
         Optional<MetadataFilter> filter = parser.parse(filters);
         NormalizedQuery query = normalizer.normalize(question);
 
         SearchRequest request = SearchRequest.builder()
                 .query(query.normalized())
-                .topK(topK)
+                .topK(size)
                 .similarityThreshold(similarityThreshold)
                 .filterExpression(FilterExpressions.scoped(scope, filter))
                 .build();
@@ -70,6 +81,16 @@ public class SearchService {
                 .map(d -> new SearchResponse.Hit(d.getId(), d.getScore(), d.getText(), d.getMetadata()))
                 .toList();
         return new SearchResponse(query.original(), query.normalized(), scope, shownFilter, hits);
+    }
+
+    private int limit(String limit) {
+        if (limit == null) {
+            return topK;
+        }
+        if (!LIMIT.matcher(limit).matches() || Integer.parseInt(limit) > MAX_LIMIT) {
+            throw new InvalidFilterException("Parameter 'limit' must be a number from 1 to " + MAX_LIMIT);
+        }
+        return Integer.parseInt(limit);
     }
 
     private static String tenant(String tenant) {

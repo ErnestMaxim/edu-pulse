@@ -28,7 +28,7 @@ import java.util.Set;
 public class SearchController {
 
     private static final Logger log = LoggerFactory.getLogger(SearchController.class);
-    private static final Set<String> PARAMETERS = Set.of("q", "tenant", "filter");
+    private static final Set<String> PARAMETERS = Set.of("q", "tenant", "filter", "limit");
 
     private final SearchService search;
     private final MetadataFilterParser parser;
@@ -46,10 +46,11 @@ public class SearchController {
             if (!PARAMETERS.contains(name)) {
                 String shown = name.length() <= 40 ? name : name.substring(0, 40) + "...";
                 throw new InvalidFilterException("Unknown parameter '" + shown
-                        + "'. Use q, tenant and filter");
+                        + "'. Use q, tenant, filter and limit");
             }
         }
-        return search.search(single(params, "q"), single(params, "tenant"), params.get("filter"));
+        return search.search(single(params, "q"), single(params, "tenant"), params.get("filter"),
+                single(params, "limit"));
     }
 
     private static String single(MultiValueMap<String, String> params, String name) {

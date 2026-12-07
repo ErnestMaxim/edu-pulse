@@ -158,3 +158,11 @@ search endpoint with safe metadata filtering (S3-T1) in [docs/metadata-filtering
 ```powershell
 Invoke-RestMethod "http://localhost:8080/retrieval-pre/search?q=data%20protection&filter=language:eq:en"
 ```
+
+`retrieval-post` retrieves a wider set and reranks it with a pinned cross-encoder (S4-T1); the configuration,
+fallback behaviour and measurements are in [docs/reranker.md](docs/reranker.md).
+
+```powershell
+Invoke-RestMethod "http://localhost:8080/retrieval-post/retrieve?q=data%20protection"
+java scripts/RerankEval.java   # compares with and without reranking on eval/mini-golden.json
+```
