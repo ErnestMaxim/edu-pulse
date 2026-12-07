@@ -216,7 +216,14 @@ services:
     container_name: retrieval-post
     environment:
       <<: *rag-env
+      APP_RETRIEVAL_URL: "http://retrieval-pre:8080"
+      APP_RERANK_URL: "http://reranker:80"
+      APP_RERANK_ENABLED: "${RERANK_ENABLED:-true}"
+      APP_RERANK_TOP_N: "${RERANK_TOP_N:-20}"
       APP_RERANK_TOP_K: "${RERANK_TOP_K:-5}"
+      APP_RERANK_TIMEOUT: "${RERANK_TIMEOUT:-10s}"
+      APP_RERANK_MODEL: "${RERANK_MODEL:-cross-encoder/mmarco-mMiniLMv2-L12-H384-v1}"
+      APP_RERANK_REVISION: "${RERANK_REVISION:-1427fd652930e4ba29e8149678df786c240d8825}"
       APP_STITCH_TOKEN_BUDGET: "${STITCH_TOKEN_BUDGET:-2000}"
     depends_on:
       eureka-server:
@@ -225,6 +232,29 @@ services:
         condition: service_healthy
       ingest-static:
         condition: service_healthy
+      retrieval-pre:
+        condition: service_healthy
+      # Started, not healthy: without the reranker the original order is returned.
+      reranker:
+        condition: service_started
+
+  # Cross-encoder for Story 4, served by Hugging Face Text Embeddings Inference.
+  # The first start downloads the model into the rerank-models volume.
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10
+    container_name: reranker
+    restart: unless-stopped
+    networks: [rag-net]
+    mem_limit: 2g
+    command:
+      - "--model-id"
+      - "${RERANK_MODEL:-cross-encoder/mmarco-mMiniLMv2-L12-H384-v1}"
+      - "--revision"
+      - "${RERANK_REVISION:-1427fd652930e4ba29e8149678df786c240d8825}"
+      - "--max-client-batch-size"
+      - "100"
+    volumes:
+      - rerank-models:/data
 
 # ---------- Network and storage ----------
 
@@ -234,3 +264,4 @@ networks:
 
 volumes:
   pgdata:
+  rerank-models:

@@ -49,9 +49,20 @@ management:
       show-details: when-authorized
 
 app:
+  # Candidates come from retrieval-pre, which normalizes, filters and scopes by tenant.
+  retrieval:
+    url: ${APP_RETRIEVAL_URL:http://localhost:8081}
+    timeout: ${APP_RETRIEVAL_TIMEOUT:15s}
+  # See docs/reranker.md.
   rerank:
+    enabled: ${APP_RERANK_ENABLED:true}
     top-n: ${APP_RERANK_TOP_N:20}
     top-k: ${APP_RERANK_TOP_K:5}
+    url: ${APP_RERANK_URL:http://localhost:8090}
+    # Pinned: the reranker container loads exactly this model revision.
+    model: ${APP_RERANK_MODEL:cross-encoder/mmarco-mMiniLMv2-L12-H384-v1}
+    revision: ${APP_RERANK_REVISION:1427fd652930e4ba29e8149678df786c240d8825}
+    timeout: ${APP_RERANK_TIMEOUT:10s}
   stitch:
     token-budget: ${APP_STITCH_TOKEN_BUDGET:2000}
   grounding:
