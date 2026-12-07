@@ -1,0 +1,477 @@
+{
+  "info": {
+    "name": "EduPulse - Search and metadata filtering (S3-T1)",
+    "description": "Requests for retrieval-pre through the API gateway. Start the stack and ingest documents first. A filtered request that returns no results passes its checks trivially, so look at the results during a demo; if they are empty, lower SIMILARITY_THRESHOLD in .env. See docs/metadata-filtering.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "retrievalUrl",
+      "value": "http://localhost:8080/retrieval-pre"
+    },
+    {
+      "key": "tenant",
+      "value": "upt"
+    }
+  ],
+  "item": [
+    {
+      "name": "No filter (standard flow)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{retrievalUrl}}/search?q=data%20protection&tenant={{tenant}}",
+          "host": [
+            "{{retrievalUrl}}"
+          ],
+          "path": [
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "data%20protection"
+            },
+            {
+              "key": "tenant",
+              "value": "{{tenant}}"
+            }
+          ]
+        },
+        "description": "The tenant's own documents plus the shared ones."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 with results list', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().results).to.be.an('array');",
+              "});",
+              "pm.test('no filter applied', () => pm.expect(pm.response.json().filter).to.be.null);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "AND - English and first 10 pages",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{retrievalUrl}}/search?q=data%20protection&tenant={{tenant}}&filter=language:eq:en&filter=page:lte:10",
+          "host": [
+            "{{retrievalUrl}}"
+          ],
+          "path": [
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "data%20protection"
+            },
+            {
+              "key": "tenant",
+              "value": "{{tenant}}"
+            },
+            {
+              "key": "filter",
+              "value": "language:eq:en"
+            },
+            {
+              "key": "filter",
+              "value": "page:lte:10"
+            }
+          ]
+        },
+        "description": "Repeating filter combines with AND."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 with results list', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().results).to.be.an('array');",
+              "});",
+              "pm.test('every result matches the filter', () => {",
+              "    pm.response.json().results.forEach(r => {",
+              "        const m = r.metadata;",
+              "        pm.expect(m.language === 'en' && m.page <= 10, JSON.stringify(m)).to.be.true;",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "OR - regulation or standard",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{retrievalUrl}}/search?q=data%20protection&tenant={{tenant}}&filter=doc_category:eq:EXTERNAL_REGULATION%7Cdoc_category:eq:ACCREDITATION_STANDARD",
+          "host": [
+            "{{retrievalUrl}}"
+          ],
+          "path": [
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "data%20protection"
+            },
+            {
+              "key": "tenant",
+              "value": "{{tenant}}"
+            },
+            {
+              "key": "filter",
+              "value": "doc_category:eq:EXTERNAL_REGULATION%7Cdoc_category:eq:ACCREDITATION_STANDARD"
+            }
+          ]
+        },
+        "description": "%7C is the | that joins alternatives."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 with results list', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().results).to.be.an('array');",
+              "});",
+              "pm.test('every result matches the filter', () => {",
+              "    pm.response.json().results.forEach(r => {",
+              "        const m = r.metadata;",
+              "        pm.expect(['EXTERNAL_REGULATION', 'ACCREDITATION_STANDARD'].includes(m.doc_category), JSON.stringify(m)).to.be.true;",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "AND with OR - (ro or en) and pages 2 to 20",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{retrievalUrl}}/search?q=data%20protection&tenant={{tenant}}&filter=language:eq:ro%7Clanguage:eq:en&filter=page:gte:2&filter=page:lte:20",
+          "host": [
+            "{{retrievalUrl}}"
+          ],
+          "path": [
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "data%20protection"
+            },
+            {
+              "key": "tenant",
+              "value": "{{tenant}}"
+            },
+            {
+              "key": "filter",
+              "value": "language:eq:ro%7Clanguage:eq:en"
+            },
+            {
+              "key": "filter",
+              "value": "page:gte:2"
+            },
+            {
+              "key": "filter",
+              "value": "page:lte:20"
+            }
+          ]
+        },
+        "description": "(a OR b) AND c AND d."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 with results list', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().results).to.be.an('array');",
+              "});",
+              "pm.test('every result matches the filter', () => {",
+              "    pm.response.json().results.forEach(r => {",
+              "        const m = r.metadata;",
+              "        pm.expect(['ro', 'en'].includes(m.language) && m.page >= 2 && m.page <= 20, JSON.stringify(m)).to.be.true;",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "IN - several categories",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{retrievalUrl}}/search?q=data%20protection&tenant={{tenant}}&filter=doc_category:in:INTERNAL_POLICY,AUDIT_REPORT",
+          "host": [
+            "{{retrievalUrl}}"
+          ],
+          "path": [
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "data%20protection"
+            },
+            {
+              "key": "tenant",
+              "value": "{{tenant}}"
+            },
+            {
+              "key": "filter",
+              "value": "doc_category:in:INTERNAL_POLICY,AUDIT_REPORT"
+            }
+          ]
+        },
+        "description": "Comma-separated values."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 with results list', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().results).to.be.an('array');",
+              "});",
+              "pm.test('every result matches the filter', () => {",
+              "    pm.response.json().results.forEach(r => {",
+              "        const m = r.metadata;",
+              "        pm.expect(['INTERNAL_POLICY', 'AUDIT_REPORT'].includes(m.doc_category), JSON.stringify(m)).to.be.true;",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Error cases",
+      "item": [
+        {
+          "name": "Field not whitelisted (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&filter=checksum:eq:abc",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "filter",
+                  "value": "checksum:eq:abc"
+                }
+              ]
+            },
+            "description": "Unknown field."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 listing the valid fields', () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().validFields).to.include.keys('doc_id', 'language', 'page');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant cannot be filtered (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&filter=tenant_id:eq:other",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "filter",
+                  "value": "tenant_id:eq:other"
+                }
+              ]
+            },
+            "description": "The scope is set by the server."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 listing the valid fields', () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().validFields).to.include.keys('doc_id', 'language', 'page');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Operator not allowed (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&filter=language:gt:en",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "filter",
+                  "value": "language:gt:en"
+                }
+              ]
+            },
+            "description": "gt does not apply to a choice field."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 listing the valid fields', () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().validFields).to.include.keys('doc_id', 'language', 'page');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong value type (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&filter=page:eq:abc",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "filter",
+                  "value": "page:eq:abc"
+                }
+              ]
+            },
+            "description": "page needs a number."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 listing the valid fields', () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().validFields).to.include.keys('doc_id', 'language', 'page');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Misspelled parameter (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{retrievalUrl}}/search?q=data%20protection&filters=page:eq:1",
+              "host": [
+                "{{retrievalUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "data%20protection"
+                },
+                {
+                  "key": "filters",
+                  "value": "page:eq:1"
+                }
+              ]
+            },
+            "description": "Never silently unfiltered."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 listing the valid fields', () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().validFields).to.include.keys('doc_id', 'language', 'page');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

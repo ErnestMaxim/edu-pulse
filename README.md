@@ -144,4 +144,9 @@ Invoke-RestMethod -Method Post http://localhost:8080/ingest-static/ingest
 
 Configuration for each service is in its `src/main/resources/application.yml`. The ingestion settings
 (chunk size, overlap, embedding model) are documented in [docs/ingestion.md](docs/ingestion.md). Query
-normalization (S3-T2) is described in [docs/query-normalization.md](docs/query-normalization.md).
+normalization (S3-T2) is described in [docs/query-normalization.md](docs/query-normalization.md), and the
+search endpoint with safe metadata filtering (S3-T1) in [docs/metadata-filtering.md](docs/metadata-filtering.md).
+
+```powershell
+Invoke-RestMethod "http://localhost:8080/retrieval-pre/search?q=data%20protection&filter=language:eq:en"
+```

@@ -197,7 +197,7 @@ public final class QueryNormalizer {
     }
 
     /** Keeps the text readable in the log while stopping it from forging new log lines or quotes. */
-    static String forLog(String s) {
+    public static String forLog(String s) {
         StringBuilder out = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

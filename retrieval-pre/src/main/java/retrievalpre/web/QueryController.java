@@ -13,7 +13,7 @@ import retrievalpre.query.QueryNormalizer;
 
 /**
  * {@code GET /query/normalize?q=...} shows what normalization does to a question. Through the gateway:
- * {@code /retrieval-pre/query/normalize}. The search endpoint (S3-T1) will call the same normalizer.
+ * {@code /retrieval-pre/query/normalize}. The search endpoint ({@link SearchController}) uses the same normalizer.
  */
 @RestController
 @RequestMapping("/query")
