@@ -65,6 +65,8 @@ app:
     timeout: ${APP_RERANK_TIMEOUT:10s}
   stitch:
     token-budget: ${APP_STITCH_TOKEN_BUDGET:2000}
+    # Chunks added on each side of a hit (0 to 5). See docs/stitching.md.
+    neighbors: ${APP_STITCH_NEIGHBORS:1}
   grounding:
     # Below this similarity the answer is "I don't know".
     similarity-threshold: ${APP_RETRIEVAL_SIMILARITY_THRESHOLD:0.70}

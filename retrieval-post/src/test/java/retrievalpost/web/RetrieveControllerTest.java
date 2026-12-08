@@ -10,6 +10,7 @@ import retrievalpost.retrieval.CandidateSource;
 import retrievalpost.retrieval.Candidates;
 import retrievalpost.retrieval.SearchRejectedException;
 import retrievalpost.retrieval.SearchUnavailableException;
+import retrievalpost.stitch.StitchService;
 
 import java.time.Duration;
 import java.util.List;
@@ -48,7 +49,8 @@ class RetrieveControllerTest {
     private MockMvc mvc(CandidateSource source, Reranker reranker) {
         service = new RerankService(reranker, 2, Duration.ofSeconds(1));
         var settings = new RetrieveController.RetrieveSettings(20, true, "model@rev");
-        return MockMvcBuilders.standaloneSetup(new RetrieveController(source, service, settings)).build();
+        return MockMvcBuilders.standaloneSetup(new RetrieveController(source, service,
+                new StitchService((document, indexes) -> Map.of(), String::length, 1000, 1), settings)).build();
     }
 
     @Test
@@ -68,7 +70,8 @@ class RetrieveControllerTest {
                 .andExpect(jsonPath("$.results", hasSize(2)))
                 .andExpect(jsonPath("$.results[0].id").value("id3"))
                 .andExpect(jsonPath("$.results[0].originalRank").value(4))
-                .andExpect(jsonPath("$.results[1].id").value("id2"));
+                .andExpect(jsonPath("$.results[1].id").value("id2"))
+                .andExpect(jsonPath("$.context.blocks[0].text").value("text3"));
 
         assertThat(asked[0]).isEqualTo(20);
     }
